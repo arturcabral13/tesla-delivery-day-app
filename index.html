@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#111827" />
     <title>Tesla Delivery Day Assistant</title>
-    <link rel="manifest" href="manifest.webmanifest?v=10" />
-    <link rel="stylesheet" href="styles.css?v=10" />
+    <link rel="manifest" href="manifest.webmanifest?v=11" />
+    <link rel="stylesheet" href="styles.css?v=11" />
   </head>
   <body>
     <a class="skip-link" href="#overview">Skip to checklist</a>
@@ -126,6 +126,7 @@
         <ul id="vehicleSources"></ul>
       </details>
 
+      <p class="photo-privacy">Inspection photos are stored in this browser on this device. They aren’t uploaded or synced. Save a copy of your report before clearing site data.</p>
       <section class="quick-finished field-card" id="quickFinished" hidden aria-live="polite">
         <h2>Quick Check complete</h2>
         <p id="quickFinishedSummary"></p>
@@ -143,15 +144,27 @@
     <dialog id="reportDialog" class="report-dialog">
       <div class="report-actions no-print">
         <button class="secondary-action" id="closeReport" type="button">Close</button>
-        <button class="primary-action" id="printReport" type="button">Export to PDF</button>
+        <button class="secondary-action" id="downloadReport" type="button">Download report</button>
+        <button class="primary-action" id="printReport" type="button">Print / Save as PDF</button>
       </div>
       <article id="reportContent" class="report-content"></article>
     </dialog>
 
+    <dialog class="photo-dialog" id="photoPreview" aria-label="Inspection photo">
+      <div class="photo-dialog-actions">
+        <button class="secondary-action" type="button" id="closePhoto">Close photo</button>
+        <a class="secondary-action" id="savePhoto" download="inspection-photo.jpg">Save photo</a>
+      </div>
+      <img id="largePhoto" alt="Inspection attachment">
+    </dialog>
+    <input type="file" accept="image/*" capture="environment" id="cameraPhotoInput" hidden>
+    <input type="file" accept="image/*" id="choosePhotoInput" hidden>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script defer src="juniper.js?v=10"></script>
-    <script defer src="fleet.js?v=10"></script>
-    <script defer src="quick-check.js?v=10"></script>
-    <script defer src="app.js?v=10"></script>
+    <script defer src="juniper.js?v=11"></script>
+    <script defer src="fleet.js?v=11"></script>
+    <script defer src="quick-check.js?v=11"></script>
+    <script defer src="photo-store.js?v=11"></script>
+    <script defer src="app.js?v=11"></script>
   </body>
 </html>

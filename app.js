@@ -142,6 +142,9 @@ function selectVehicle(id) {
   }))));
   quickNames=window.deliveryQuickCheck(id,itemMeta);
   state=loadState();
+  releasePhotoUrls();
+  photosByItem=new Map();
+  photoStorageReady=null;
   document.querySelector(`[name="deliveryVehicle"][value="${id}"]`).checked=true;
   document.getElementById("activeVehicleTitle").textContent=`${active.name} Delivery`;
   const sources=document.getElementById("vehicleSources");
@@ -152,6 +155,7 @@ function selectVehicle(id) {
   cleanupViewer?.();
   document.getElementById("vehicleZones").replaceChildren();
   render();
+  void refreshPhotos(id);
 }
 
 const defaultState = {
@@ -346,6 +350,7 @@ function renderChecklist() {
   `).join("");
 
   checklist.querySelectorAll("[data-item]").forEach(attachItemHandlers);
+  renderPhotoRows();
   checklist.querySelectorAll("[data-section-note]").forEach((field) => {
     const note = state.sectionNotes[field.dataset.sectionNote] || { text: "", updatedAt: null };
     field.value = note.text;
@@ -357,22 +362,139 @@ function renderChecklist() {
   });
 }
 
+const {deliveryPhotos}=window;
+const photoJobs=new Set(), photoPickTargets=new WeakMap();
+let photosByItem=new Map(), photoUrls=new Map(), photoStorageReady=null, photoRefresh=0;
+const photoPreview=document.getElementById("photoPreview");
+const largePhoto=document.getElementById("largePhoto");
+function releasePhotoUrls(){
+  if(photoPreview.open)photoPreview.close();
+  for(const url of photoUrls.values())URL.revokeObjectURL(url);
+  photoUrls.clear();
+}
+function photoSummary(id){
+  const count=photosByItem.get(id)?.length||0;
+  return count?String(count):itemState(id).photoTaken?"Marked taken; no file":photoStorageReady===false?"Unavailable":"None";
+}
+async function refreshPhotos(vehicle){
+  const stamp=++photoRefresh;
+  let records;
+  try{records=await deliveryPhotos.list(vehicle);}
+  catch{
+    if(vehicle===activeId&&stamp===photoRefresh){
+      photoStorageReady=false;renderPhotoRows();renderCriticalList();
+    }
+    return;
+  }
+  if(vehicle!==activeId||stamp!==photoRefresh)return;
+  photoStorageReady=true;
+  const live=new Set(records.map(photo=>photo.id));
+  for(const [id,url] of photoUrls){
+    if(!live.has(id)){URL.revokeObjectURL(url);photoUrls.delete(id);}
+  }
+  photosByItem=new Map();
+  for(const photo of records){
+    if(!photosByItem.has(photo.item))photosByItem.set(photo.item,[]);
+    photosByItem.get(photo.item).push(photo);
+    if(!photoUrls.has(photo.id))photoUrls.set(photo.id,URL.createObjectURL(photo.blob));
+  }
+  renderPhotoRows();renderCriticalList();
+}
+function renderPhotoRows(){
+  const locked=photoJobs.has(activeId);
+  for(const holder of document.querySelectorAll("[data-photo-manager]")){
+    const id=holder.dataset.photoManager;
+    const records=photosByItem.get(id)||[];
+    const disabled=locked||photoStorageReady!==true||records.length>=deliveryPhotos.ITEM_LIMIT;
+    const notice=photoStorageReady===false?"Photos can’t be saved in this browser right now.":!records.length&&itemState(id).photoTaken?"Previously marked taken. No picture was attached.":"";
+    holder.innerHTML=`
+      <div class="photo-row-actions">
+        <button class="secondary-action" type="button" data-photo-input="camera" ${disabled?"disabled":""}>Take photo</button>
+        <button class="secondary-action" type="button" data-photo-input="choose" ${disabled?"disabled":""}>Choose photo</button>
+        ${records.length?`<span class="photo-count">${records.length} / ${deliveryPhotos.ITEM_LIMIT}</span>`:""}
+      </div>
+      ${notice?`<p class="photo-hint">${notice}</p>`:""}
+      ${records.length?`<div class="photo-list">${records.map((photo,index)=>`
+        <div class="photo-card">
+          <button class="photo-preview-button" type="button" data-view-photo="${photo.id}" aria-label="View saved photo ${index+1}">
+            <img src="${photoUrls.get(photo.id)}" alt="" loading="lazy" decoding="async">
+          </button>
+          <button class="photo-remove" type="button" data-remove-photo="${photo.id}" aria-label="Remove saved photo ${index+1}" ${locked?"disabled":""}>Remove</button>
+        </div>`).join("")}</div>`:""}`;
+    const badge=document.querySelector(`[data-quick-photo-count="${id}"]`);
+    if(badge)badge.textContent=records.length?` · ${records.length} photo${records.length===1?"":"s"}`:"";
+  }
+}
+function photoError(error){
+  if(error?.name==="QuotaExceededError")return "This browser is out of space. Export your report and remove photos to free space.";
+  return error?.name==="Error"?error.message:"Couldn’t save photos in this browser.";
+}
+function previewPhoto(id,item){
+  const url=photoUrls.get(id);
+  if(!url)return;
+  const label=itemMeta.find(row=>row.id===item)?.name||"Inspection attachment";
+  largePhoto.alt=label;largePhoto.src=url;
+  document.getElementById("savePhoto").href=url;
+  photoPreview.showModal();
+}
+document.getElementById("closePhoto").addEventListener("click",()=>photoPreview.close());
+photoPreview.addEventListener("close",()=>{
+  largePhoto.removeAttribute("src");document.getElementById("savePhoto").removeAttribute("href");
+});
+const cameraInput=document.getElementById("cameraPhotoInput"), fileInput=document.getElementById("choosePhotoInput");
+document.getElementById("checklist").addEventListener("click",async event=>{
+  const button=event.target.closest("button");
+  const holder=button?.closest("[data-photo-manager]");
+  if(!holder)return;
+  const item=holder.dataset.photoManager, vehicle=activeId;
+  if(button.dataset.photoInput){
+    const pick=button.dataset.photoInput==="camera"?cameraInput:fileInput;
+    photoPickTargets.set(pick,{vehicle,item});
+    pick.value="";pick.click();
+  }else if(button.dataset.viewPhoto){
+    previewPhoto(button.dataset.viewPhoto,item);
+  }else if(button.dataset.removePhoto && !photoJobs.has(vehicle)){
+    if(!confirm("Remove this saved photo from your inspection?"))return;
+    photoJobs.add(vehicle);renderPhotoRows();
+    try{
+      await deliveryPhotos.remove(vehicle,button.dataset.removePhoto);
+      if(vehicle===activeId)await refreshPhotos(vehicle);
+      showToast("Photo removed");
+    }catch{showToast("Couldn’t remove this photo. Try again.");}
+    finally{photoJobs.delete(vehicle);if(vehicle===activeId)renderPhotoRows();}
+  }
+});
+for(const input of [cameraInput,fileInput]){
+  input.addEventListener("change",async()=>{
+    const target=photoPickTargets.get(input),file=input.files?.[0];
+    input.value="";photoPickTargets.delete(input);
+    if(!target||!file||photoJobs.has(target.vehicle))return;
+    photoJobs.add(target.vehicle);if(activeId===target.vehicle)renderPhotoRows();
+    showToast("Saving photo on this device…");
+    try{
+      const image=await deliveryPhotos.normalize(file);
+      await deliveryPhotos.add(target.vehicle,target.item,image);
+      if(activeId===target.vehicle)await refreshPhotos(target.vehicle);
+      showToast("Photo saved on this device");
+    }catch(error){showToast(photoError(error));}
+    finally{photoJobs.delete(target.vehicle);if(activeId===target.vehicle)renderPhotoRows();}
+  });
+}
+
 function itemMarkup(id,name,displayName) {
   const label=escapeHTML(displayName);
   const optional=/\(if |\(when /i.test(name);
-  const actionLabel=optional?"Issue / N/A / notes":"Issue or notes";
+  const actionLabel=optional?"Issue, notes, photos or N/A":"Issue, notes or photos";
   const extra=`
     <div class="item-actions">
       <button class="status-button" data-status="${id}" type="button">Status</button>
       <button class="issue-button" data-issue="${id}" type="button">Issue</button>
       ${optional ? `<button class="na-button" data-na="${id}" aria-label="Mark ${label} not applicable" aria-pressed="false" type="button">N/A</button>` : ""}
-      <label class="photo-taken-control">
-        <input data-photo-taken="${id}" type="checkbox" />
-        <span>Photo taken</span>
-      </label>
+
     </div>
     <textarea class="item-notes" data-notes="${id}" placeholder="Notes" aria-label="Notes for ${label}"></textarea>
-    <span class="note-time" data-note-time="${id}"></span>`;
+    <span class="note-time" data-note-time="${id}"></span>
+    <div class="photo-row" data-photo-manager="${id}"></div>`;
   return `
     <article class="check-item" data-item="${id}">
       <div class="item-top">
@@ -380,7 +502,7 @@ function itemMarkup(id,name,displayName) {
         <label class="item-name" for="check-${id}">${label}</label>
         <span class="status-chip" data-status-chip="${id}">Not Checked</span>
       </div>
-      ${mode==="quick"?`<details class="quick-item-tools"><summary aria-label="${actionLabel} for ${label}">${actionLabel}</summary>${extra}</details>`:extra}
+      ${mode==="quick"?`<details class="quick-item-tools"><summary aria-label="${actionLabel} for ${label}">${actionLabel}<span class="quick-photo-count" data-quick-photo-count="${id}"></span></summary>${extra}</details>`:extra}
     </article>
   `;
 }
@@ -391,17 +513,12 @@ function attachItemHandlers(node) {
   const statusButton = node.querySelector(`[data-status="${id}"]`);
   const issueButton = node.querySelector(`[data-issue="${id}"]`);
   const na = node.querySelector(`[data-na="${id}"]`);
-  const photoTaken = node.querySelector(`[data-photo-taken="${id}"]`);
   const notes = node.querySelector(`[data-notes="${id}"]`);
 
   checkbox.addEventListener("change", () => setItemState(id, { status: checkbox.checked ? "pass" : "not" }));
   statusButton.addEventListener("click", () => setItemState(id, { status: nextStatus(itemState(id).status) }));
   issueButton.addEventListener("click", () => setItemState(id, { status: itemState(id).status === "failed" ? "attention" : "failed" }));
   na?.addEventListener("click", () => setItemState(id,{status:itemState(id).status==="na"?"not":"na"}));
-  photoTaken.addEventListener("change", () => {
-    setItemState(id, { photoTaken: photoTaken.checked });
-    showToast(photoTaken.checked ? "Photo marked as taken" : "Photo mark removed");
-  });
   notes.addEventListener("input", () => setItemState(id, { notes: notes.value }));
 }
 
@@ -436,7 +553,6 @@ function renderItem(id) {
   const checkbox = document.querySelector(`[data-check="${id}"]`);
   const chip = document.querySelector(`[data-status-chip="${id}"]`);
   const issue = document.querySelector(`[data-issue="${id}"]`);
-  const photoTaken = document.querySelector(`[data-photo-taken="${id}"]`);
   const notes = document.querySelector(`[data-notes="${id}"]`);
   const noteTime = document.querySelector(`[data-note-time="${id}"]`);
   if (!checkbox) return;
@@ -445,7 +561,6 @@ function renderItem(id) {
   chip.className = `status-chip status-${current.status}`;
   issue.classList.toggle("active", current.status === "failed");
   document.querySelector(`[data-na="${id}"]`)?.setAttribute("aria-pressed",String(current.status==="na"));
-  photoTaken.checked = current.photoTaken;
   if (document.activeElement !== notes) notes.value = current.notes || "";
   noteTime.textContent = current.updatedAt ? `Updated ${formatTime(current.updatedAt)}` : "";
 }
@@ -509,7 +624,7 @@ function renderCriticalList() {
         <div class="critical-meta">
           <span>Location: ${item.sectionTitle} / ${item.groupTitle}</span>
           <span>Priority: Critical</span>
-          <span>Photo taken: ${current.photoTaken ? "Yes" : "No"}</span>
+          <span>Photos: ${photoSummary(item.id)}</span>
         </div>
         <p>${escapeHTML(current.notes.trim()) || "No notes added."}</p>
       </article>
@@ -562,48 +677,83 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
 
-function generateReport(issuesOnly = false) {
-  const done = completedItems();
-  const failed = failedItems();
-  const passed = itemMeta.filter((item) => itemState(item.id).status === "pass");
-  const attention = itemMeta.filter((item) => itemState(item.id).status === "attention");
-  const notes = [
-    ...Object.entries(state.sectionNotes).filter(([, note]) => note.text.trim()).map(([sectionId, note]) => ({
-      location: sections.find((section) => section.id === sectionId)?.title || sectionId,
-      text: note.text
+let reportBusy=false, reportFilename="tesla-delivery-report.html";
+const reportDialog=document.getElementById("reportDialog");
+function deliveryTimeLabel(){return state.completedAt?`${elapsedMinutes()} min`:"In progress";}
+async function generateReport(issuesOnly=false) {
+  if(reportBusy||reportDialog.open)return;
+  if(photoJobs.has(activeId)){showToast("Wait for the photo to finish saving, then export the report.");return;}
+  reportBusy=true;
+  const vehicle=activeId;
+  let attachments=[], photoError=false;
+  try{attachments=await deliveryPhotos.list(vehicle);}
+  catch{photoError=true;}
+  if(vehicle!==activeId){reportBusy=false;return;}
+  const done=completedItems(), failed=failedItems();
+  const passed=itemMeta.filter(i=>itemState(i.id).status==="pass");
+  const attention=itemMeta.filter(i=>itemState(i.id).status==="attention");
+  const included=issuesOnly?itemMeta.filter(isFlagged):itemMeta;
+  const attachmentMap=new Map();
+  for(const photo of attachments){
+    if(!attachmentMap.has(photo.item))attachmentMap.set(photo.item,[]);
+    attachmentMap.get(photo.item).push(photo);
+  }
+  const noted=[
+    ...Object.entries(state.sectionNotes).filter(([,note])=>note.text.trim()).map(([id,note])=>({
+      location:sections.find(section=>section.id===id)?.title||id,text:note.text
     })),
-    ...notedItems().map((item) => ({ location: `${item.sectionTitle} / ${item.name}`, text: itemState(item.id).notes }))
+    ...notedItems().map(item=>({location:`${item.sectionTitle} / ${item.name}`,text:itemState(item.id).notes}))
   ];
-
-  const rows = (items) => items.map((item) => {
-    const current = itemState(item.id);
-    return `<tr><td>${item.name}</td><td>${item.sectionTitle}</td><td>${statusLabel(current.status)}</td><td>${current.photoTaken ? "Yes" : "No"}</td><td>${escapeHTML(current.notes || "")}</td></tr>`;
+  const rows=items=>items.map(item=>{
+    const current=itemState(item.id), count=attachmentMap.get(item.id)?.length||0;
+    const evidence=count?String(count):current.photoTaken?"Marked taken; no file":"None";
+    return `<tr><td>${escapeHTML(item.name)}</td><td>${escapeHTML(item.sectionTitle)}</td><td>${statusLabel(current.status)}</td><td>${evidence}</td><td>${escapeHTML(current.notes||"")}</td></tr>`;
   }).join("");
-
-  document.getElementById("reportContent").innerHTML = `
-    <h1>${issuesOnly ? "Critical Issues Summary" : "Delivery Report"}</h1>
+  const table=items=>items.length?`<table><thead><tr><th>Item</th><th>Location</th><th>Status</th><th>Photos</th><th>Notes</th></tr></thead><tbody>${rows(items)}</tbody></table>`:"<p>No items recorded.</p>";
+  const html=`
+    <h1>${issuesOnly?"Delivery Issue Report":"Delivery Inspection Report"}</h1>
     <p><strong>Vehicle:</strong> Tesla ${active.name} ${active.generation}</p>
-    <p><strong>VIN:</strong> ${escapeHTML(state.vin || "Not entered")}</p>
-    <p><strong>Delivery Date:</strong> ${escapeHTML(state.deliveryDate || "Not entered")}</p>
-    <p><strong>Progress:</strong> ${done.length} / ${itemMeta.length} items complete</p>
-    <p><strong>Passed Items:</strong> ${passed.length}</p>
-    <p><strong>Needs Attention:</strong> ${attention.length}</p>
-    <p><strong>Failed Items:</strong> ${failed.length}</p>
-    <p><strong>Not Applicable:</strong> ${itemMeta.filter(item=>itemState(item.id).status==="na").length}</p>
-    <p><strong>Completion Time:</strong> ${elapsedMinutes()} min</p>
-    <h2>${issuesOnly ? "Critical Issues" : "Failed Items"}</h2>
-    ${failed.length ? `<table><thead><tr><th>Issue Name</th><th>Location</th><th>Status</th><th>Photo Taken</th><th>Notes</th></tr></thead><tbody>${rows(failed)}</tbody></table>` : "<p>No failed items recorded.</p>"}
-    ${issuesOnly ? "" : `
-      <h2>Passed Items</h2>
-      ${passed.length ? `<table><thead><tr><th>Item</th><th>Location</th><th>Status</th><th>Photo Taken</th><th>Notes</th></tr></thead><tbody>${rows(passed)}</tbody></table>` : "<p>No passed items recorded.</p>"}
-      <h2>Photo Tracking</h2>
-      <p>${itemMeta.filter((item) => itemState(item.id).photoTaken).length} items marked with photo taken.</p>
-      <h2>Notes</h2>
-      ${notes.length ? notes.map((note) => `<h3>${note.location}</h3><p>${escapeHTML(note.text)}</p>`).join("") : "<p>No notes added.</p>"}
-    `}
+    <p><strong>VIN:</strong> ${escapeHTML(state.vin||"Not entered")}</p>
+    <p><strong>Delivery date:</strong> ${escapeHTML(state.deliveryDate||"Not entered")}</p>
+    <p><strong>Full inspection:</strong> ${done.length} / ${itemMeta.length} reviewed · ${passed.length} passed · ${attention.length} need attention · ${failed.length} failed</p>
+    ${issuesOnly?"":`<p><strong>Completion:</strong> ${deliveryTimeLabel()}</p>`}
+    <h2>Issues and follow-ups</h2>
+    ${table(included.filter(isFlagged))}
+    ${issuesOnly?"":`<h2>Passed items</h2>${table(passed)}
+      <h2>Notes</h2>${noted.length?noted.map(note=>`<h3>${escapeHTML(note.location)}</h3><p>${escapeHTML(note.text)}</p>`).join(""):"<p>No notes added.</p>"}`}
   `;
-
-  document.getElementById("reportDialog").showModal();
+  reportFilename=`tesla-${slug(active.name)}-${issuesOnly?"issues":"inspection"}.html`;
+  try{
+    const gallery=[];
+    for(const item of included){
+      const records=attachmentMap.get(item.id)||[];
+      if(!records.length)continue;
+      const figures=[];
+      for(const [index,record] of records.entries()){
+        try{
+          const url=await deliveryPhotos.dataURL(record.blob);
+          if(typeof url!=="string"||!url.startsWith("data:image/jpeg;base64,"))throw Error("Unexpected image format");
+          figures.push(`<figure><img src="${url}" alt="Photo ${index+1}: ${escapeHTML(item.name)}"><figcaption>Photo ${index+1}</figcaption></figure>`);
+        }catch{photoError=true;}
+      }
+      if(figures.length)gallery.push(`<section class="report-photo-group"><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.sectionTitle)} / ${escapeHTML(item.groupTitle)}</p><div class="report-photos">${figures.join("")}</div></section>`);
+    }
+    if(vehicle!==activeId)return;
+    document.getElementById("reportContent").innerHTML=html+
+      "<h2>Inspection photos</h2>"+
+      (photoError?"<p>Some local photos could not be read and are not included.</p>":"")+
+      (gallery.length?gallery.join(""):"<p>No attached photos in this report.</p>");
+    reportDialog.showModal();
+  }finally{reportBusy=false;}
+}
+function downloadInspectionReport(){
+  const article=document.getElementById("reportContent").innerHTML;
+  const markup=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tesla delivery report</title><style>body{font:16px system-ui,sans-serif;color:#17202c;max-width:880px;margin:32px auto;padding:0 18px;line-height:1.45}table{border-collapse:collapse;width:100%;font-size:.9em}th,td{padding:8px;border:1px solid #b7c1ce;text-align:left;vertical-align:top;overflow-wrap:anywhere}h2{border-bottom:1px solid #b7c1ce;padding-bottom:6px}.report-photos{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;flex:1 1 210px;max-width:360px;break-inside:avoid}img{display:block;max-width:100%;max-height:45vh;object-fit:contain}figcaption{font-size:.85em;color:#526071}@media print{body{margin:0}}</style><body>${article}</body></html>`;
+  const link=document.createElement("a");
+  const url=URL.createObjectURL(new Blob([markup],{type:"text/html;charset=utf-8"}));
+  link.href=url;link.download=reportFilename;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 
 function drawConfetti() {
@@ -667,16 +817,29 @@ document.getElementById("nextCheck").addEventListener("click",()=>{
   row.querySelector("input").focus({preventScroll:true});
   row.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
 });
-document.getElementById("resetProgress").addEventListener("click", () => {
-  if (!confirm(`Reset the ${active.name} inspection on this device? Other vehicles are not affected.`)) return;
-  state = { ...defaultState, theme: state.theme, deliveryDate: new Date().toISOString().slice(0, 10), startedAt: Date.now(), items: {}, sectionNotes: {} };
-  saveState();
-  render();
-  showToast("Progress reset");
+document.getElementById("resetProgress").addEventListener("click",async()=>{
+  const vehicle=activeId;
+  if(photoJobs.has(vehicle)){showToast("Wait for the photo to finish saving.");return;}
+  if (!confirm(`Reset the ${active.name} inspection and remove its saved photos from this browser? Other vehicles are not affected.`)) return;
+  const button=document.getElementById("resetProgress");
+  button.disabled=true;
+  photoJobs.add(vehicle);
+  try{
+    await deliveryPhotos.clear(vehicle);
+    const resetState={...defaultState,theme:state.theme,deliveryDate:new Date().toISOString().slice(0,10),
+      startedAt:Date.now(),items:{},sectionNotes:{}};
+    inMemory.set(vehicle,resetState);
+    try{localStorage.setItem(vehicle==="y"?STORAGE_KEY:`tesla-delivery-${vehicle}-v1`,JSON.stringify(resetState));}catch{ /* still reset for this visit */ }
+    if(vehicle===activeId){state=resetState;render();await refreshPhotos(vehicle);}
+    showToast("Inspection and local photos reset");
+  }catch{showToast("Couldn’t clear photo storage. Nothing was reset.");}
+  finally{photoJobs.delete(vehicle);button.disabled=false;if(vehicle===activeId)renderPhotoRows();}
 });
 
 document.getElementById("exportIssues").addEventListener("click", () => generateReport(true));
 document.getElementById("generateReportComplete").addEventListener("click", () => generateReport(false));
+document.getElementById("downloadReport").addEventListener("click",downloadInspectionReport);
+reportDialog.addEventListener("close",()=>{document.getElementById("reportContent").replaceChildren();});
 document.getElementById("printReport").addEventListener("click", () => window.print());
 document.getElementById("closeReport").addEventListener("click", () => document.getElementById("reportDialog").close());
 

@@ -12,7 +12,8 @@ Mobile-first U.S. new-delivery assistant for the 2026 Model Y Juniper, current M
 - Progress tracking by section
 - Critical issue logging
 - Notes for checklist items and sections
-- Photo taken tracking
+- Camera or gallery attachments, saved locally (up to three photos per item)
+- Downloadable issue report with embedded photos; print or save as PDF
 - Printable delivery report
 - Light and dark mode
 - Local progress saving on your device
@@ -26,6 +27,6 @@ The demo works in your phone’s browser. To run locally, serve the repository r
 
 ## Privacy
 
-Inspection progress, notes, and VIN are saved only in your browser's local storage. They are not sent anywhere by this app.
+Inspection progress, notes, and VIN stay in this browser. Photo attachments are resized locally and saved in IndexedDB, not uploaded. They survive refreshes on the same site and browser profile, but do not sync to other devices. Clearing site data or resetting that model's inspection removes its saved photos. Use Export Summary to keep a standalone HTML report or print it to PDF. Review the VIN, notes and pictures before sharing an export.
 
 Rebuild the Cybertruck asset from the retained source GLB with `node scripts/prepare-cybertruck.mjs assets/cybertruck.glb assets/cybertruck-studio-v3.glb` after installing the Three.js dependency.
