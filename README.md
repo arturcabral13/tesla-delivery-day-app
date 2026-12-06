@@ -4,7 +4,7 @@ Mobile-first delivery inspection checklist for the 2026 Tesla Model Y Juniper.\n
 
 ## Features
 
-- Original 3D Model Y with drag-to-rotate controls and tappable inspection markers\n- All inspection zones are also available as regular buttons when WebGL is unavailable\n- Interactive 171-item delivery-day checklist
+- Detailed 3D Model Y with drag-to-rotate controls and tappable inspection markers\n- All inspection zones are also available as regular buttons when WebGL is unavailable\n- Interactive 171-item delivery-day checklist
 - Progress tracking by section
 - Critical issue logging
 - Notes for checklist items and sections

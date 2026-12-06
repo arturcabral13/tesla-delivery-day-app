@@ -1,0 +1,16 @@
+Tesla Model Y 2025 (Juniper refresh) by joyemeng
+https://sketchfab.com/3d-models/tesla-model-y-2025-a66f7673a09d4fcb84d37111433f05a9
+
+Licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+
+Shared by PREEDA NEXT:
+https://tanakritkhajornkovit.com/en/cars/tesla
+
+Prepared and compressed by SkillBay:
+https://skillbay.dev/skills/luxury-car-3d-landing
+
+Upstream modifications include decoding, rear-door alignment, animation removal,
+mesh simplification, batching, and Meshopt compression. This app redistributes
+the compressed GLB unchanged and adjusts its scale, lighting and materials at
+runtime. Model is artist-created, not Tesla factory CAD and not endorsed by Tesla.

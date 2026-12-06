@@ -237,8 +237,8 @@ function renderVehicle() {
     <span class="${pin ? "pin-label" : ""}">${zone.label}</span></button>`;
   wrap.innerHTML = `
     <div class="vehicle-stage">
-      <div class="vehicle-shadow" aria-hidden="true"></div>
-      <canvas tabindex="0" role="img" aria-label="3D 2026 Tesla Model Y Juniper" aria-describedby="vehicleHelp"></canvas>
+      <p class="viewer-loading" role="status">Loading the Model Y…</p>
+      <canvas tabindex="0" role="img" aria-label="2026 Tesla Model Y Juniper. Use arrow keys to rotate." aria-describedby="vehicleHelp"></canvas>
       <div class="vehicle-badge" aria-hidden="true"><b>MODEL Y</b><span>2026 · JUNIPER</span></div>
       ${zoneLinks.map(zone => button(zone, true)).join("")}
       <p class="viewer-fallback">The 3D viewer is unavailable. Choose an area below.</p>
@@ -249,8 +249,9 @@ function renderVehicle() {
       <button type="button" data-view="top">Top view</button>
       <button type="button" data-view="reset">Reset view</button>
     </div>
-    <p class="viewer-help" id="vehicleHelp">Drag or use the arrow keys to rotate. Tap a marker or choose an area below.</p>
+    <p class="viewer-help" id="vehicleHelp">Drag to rotate · Tap a marker</p>
     <div class="inspection-zones" aria-label="All inspection areas">${zoneLinks.map(zone => button(zone)).join("")}</div>
+    <p class="model-credit"><a href="assets/modely-juniper.LICENSE.txt">3D model credits</a></p>
   `;
   wrap.querySelectorAll("[data-zone]").forEach(button => {
     button.addEventListener("click", () => {

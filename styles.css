@@ -271,15 +271,19 @@ main {
 
 .vehicle-stage canvas:focus-visible { outline-offset: -4px; }
 .vehicle-stage.is-dragging canvas { cursor: grabbing; }
-.vehicle-shadow {
+.viewer-loading {
+  display: none;
   position: absolute;
+  top: 50%;
+  width: 100%;
+  transform: translateY(-50%);
+  margin: 0;
+  text-align: center;
   pointer-events: none;
-  left: 12%;
-  right: 12%;
-  top: 52%;
-  bottom: 10%;
-  background: radial-gradient(ellipse, #070d19b5, transparent 71%);
 }
+.vehicle-stage.is-loading .viewer-loading { display: block; }
+.model-credit { margin: 8px 0 0; color: var(--muted); font-size: .75rem; }
+.model-credit a { color: inherit; }
 .vehicle-badge {
   position: absolute;
   left: 14px;
