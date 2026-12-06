@@ -363,7 +363,8 @@ function renderChecklist() {
 }
 
 const {deliveryPhotos}=window;
-const photoJobs=new Set(), photoPickTargets=new WeakMap();
+const photoJobs=new Set();
+let photoPickTarget;
 let photosByItem=new Map(), photoUrls=new Map(), photoStorageReady=null, photoRefresh=0;
 const photoPreview=document.getElementById("photoPreview");
 const largePhoto=document.getElementById("largePhoto");
@@ -409,8 +410,7 @@ function renderPhotoRows(){
     const notice=photoStorageReady===false?"Photos can’t be saved in this browser right now.":!records.length&&itemState(id).photoTaken?"Previously marked taken. No picture was attached.":"";
     holder.innerHTML=`
       <div class="photo-row-actions">
-        <button class="secondary-action" type="button" data-photo-input="camera" ${disabled?"disabled":""}>Take photo</button>
-        <button class="secondary-action" type="button" data-photo-input="choose" ${disabled?"disabled":""}>Choose photo</button>
+        <button class="secondary-action" type="button" data-add-photo ${disabled?"disabled":""}>Add photo</button>
         ${records.length?`<span class="photo-count">${records.length} / ${deliveryPhotos.ITEM_LIMIT}</span>`:""}
       </div>
       ${notice?`<p class="photo-hint">${notice}</p>`:""}
@@ -441,16 +441,15 @@ document.getElementById("closePhoto").addEventListener("click",()=>photoPreview.
 photoPreview.addEventListener("close",()=>{
   largePhoto.removeAttribute("src");document.getElementById("savePhoto").removeAttribute("href");
 });
-const cameraInput=document.getElementById("cameraPhotoInput"), fileInput=document.getElementById("choosePhotoInput");
+const fileInput=document.getElementById("addPhotoInput");
 document.getElementById("checklist").addEventListener("click",async event=>{
   const button=event.target.closest("button");
   const holder=button?.closest("[data-photo-manager]");
   if(!holder)return;
   const item=holder.dataset.photoManager, vehicle=activeId;
-  if(button.dataset.photoInput){
-    const pick=button.dataset.photoInput==="camera"?cameraInput:fileInput;
-    photoPickTargets.set(pick,{vehicle,item});
-    pick.value="";pick.click();
+  if(button.hasAttribute("data-add-photo")){
+    photoPickTarget={vehicle,item};
+    fileInput.value="";fileInput.click();
   }else if(button.dataset.viewPhoto){
     previewPhoto(button.dataset.viewPhoto,item);
   }else if(button.dataset.removePhoto && !photoJobs.has(vehicle)){
@@ -464,22 +463,21 @@ document.getElementById("checklist").addEventListener("click",async event=>{
     finally{photoJobs.delete(vehicle);if(vehicle===activeId)renderPhotoRows();}
   }
 });
-for(const input of [cameraInput,fileInput]){
-  input.addEventListener("change",async()=>{
-    const target=photoPickTargets.get(input),file=input.files?.[0];
-    input.value="";photoPickTargets.delete(input);
-    if(!target||!file||photoJobs.has(target.vehicle))return;
-    photoJobs.add(target.vehicle);if(activeId===target.vehicle)renderPhotoRows();
-    showToast("Saving photo on this device…");
-    try{
-      const image=await deliveryPhotos.normalize(file);
-      await deliveryPhotos.add(target.vehicle,target.item,image);
-      if(activeId===target.vehicle)await refreshPhotos(target.vehicle);
-      showToast("Photo saved on this device");
-    }catch(error){showToast(photoError(error));}
-    finally{photoJobs.delete(target.vehicle);if(activeId===target.vehicle)renderPhotoRows();}
-  });
-}
+fileInput.addEventListener("cancel",()=>{photoPickTarget=null;});
+fileInput.addEventListener("change",async()=>{
+  const target=photoPickTarget,file=fileInput.files?.[0];
+  fileInput.value="";photoPickTarget=null;
+  if(!target||!file||photoJobs.has(target.vehicle))return;
+  photoJobs.add(target.vehicle);if(activeId===target.vehicle)renderPhotoRows();
+  showToast("Saving photo on this device…");
+  try{
+    const image=await deliveryPhotos.normalize(file);
+    await deliveryPhotos.add(target.vehicle,target.item,image);
+    if(activeId===target.vehicle)await refreshPhotos(target.vehicle);
+    showToast("Photo saved on this device");
+  }catch(error){showToast(photoError(error));}
+  finally{photoJobs.delete(target.vehicle);if(activeId===target.vehicle)renderPhotoRows();}
+});
 
 function itemMarkup(id,name,displayName) {
   const label=escapeHTML(displayName);

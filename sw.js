@@ -1,6 +1,6 @@
-const CACHE_NAME = "tesla-delivery-assistant-v11";
-const ASSETS = ["./", "./index.html", "./styles.css?v=11", "./app.js?v=11",
-  "./juniper.js?v=11", "./fleet.js?v=11", "./quick-check.js?v=11", "./photo-store.js?v=11", "./manifest.webmanifest?v=11"];
+const CACHE_NAME = "tesla-delivery-assistant-v12";
+const ASSETS = ["./", "./index.html", "./styles.css?v=12", "./app.js?v=12",
+  "./juniper.js?v=12", "./fleet.js?v=12", "./quick-check.js?v=12", "./photo-store.js?v=12", "./manifest.webmanifest?v=12"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))

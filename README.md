@@ -12,7 +12,7 @@ Mobile-first U.S. new-delivery assistant for the 2026 Model Y Juniper, current M
 - Progress tracking by section
 - Critical issue logging
 - Notes for checklist items and sections
-- Camera or gallery attachments, saved locally (up to three photos per item)
+- One Add photo picker for camera, gallery or files, saved locally (up to three photos per item)
 - Downloadable issue report with embedded photos; print or save as PDF
 - Printable delivery report
 - Light and dark mode
