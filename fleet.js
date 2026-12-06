@@ -86,7 +86,7 @@
   const spec = {
     y:{name:"Model Y",generation:"Juniper",caption:"2026 · Juniper",file:"modely-juniper",length:4.79,sources:[["Tesla Model Y manual",primary.y],["Tesla pre-delivery checklist",teslaCheck],["Owner-reported delivery checks",ownerGuide]]},
     m3:{name:"Model 3",generation:"Highland",caption:"Current refresh · Highland",file:"model3-highland",length:4.72,sources:[["Tesla Model 3 manual",primary.m3],["Tesla pre-delivery checklist",teslaCheck],["Highland owner checklist","https://github.com/mykeln/teslaprep/blob/master/model_3_highland_checklist.md"],["Owner-reported delivery checks",ownerGuide]]},
-    ct:{name:"Cybertruck",generation:"",caption:"Current production",file:"cybertruck",length:5.683,sources:[["Tesla Cybertruck manual",primary.ct],["Tesla Cybertruck service inspection","https://service.tesla.com/docs/Cybertruck/ServiceManual/en-us/GUID-2110D28E-1027-41B9-9DFE-43F1C266685D.html"],["Owner-reported delivery checks",ownerGuide]]}
+    ct:{name:"Cybertruck",generation:"",caption:"Current production",file:"cybertruck-studio-v3",length:5.683,sources:[["Tesla Cybertruck manual",primary.ct],["Tesla Cybertruck service inspection","https://service.tesla.com/docs/Cybertruck/ServiceManual/en-us/GUID-2110D28E-1027-41B9-9DFE-43F1C266685D.html"],["Owner-reported delivery checks",ownerGuide]]}
   };
   function buildSections(base,id){
     return base.map(section=>{

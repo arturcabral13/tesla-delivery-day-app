@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, CanvasTexture, Color, DirectionalLight, Float32BufferAttribute, Group, HemisphereLight,
+  ACESFilmicToneMapping, Box3, CanvasTexture, DirectionalLight, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, PMREMGenerator, Scene,
   Vector3, WebGLRenderer
 } from "three";
@@ -25,41 +25,11 @@ const model3Adjust={
   charging:[[.89,.87,-1.74],[1,0,-.22]],"interior-front":[[0,1.37,.47],[0,1,.05]],"interior-rear":[[0,1.42,-.60],[0,1,-.06]]
 };
 const truckAdjust={
-  front:[[0,1.12,2.84],[0,.08,1]], frunk:[[0,1.28,1.98],[0,1,.35]], rear:[[0,.97,-2.82],[0,.10,-1]],
+  front:[[0,1.07,2.81],[0,.08,1]], frunk:[[0,1.23,1.96],[0,1,.35]], rear:[[0,1.00,-2.79],[0,.10,-1]],
   trunk:[[0,1.42,-2.05],[0,.68,-.72]], driver:[[1.01,.97,.15],[1,0,0]],passenger:[[-1.01,.97,.15],[-1,0,0]],
-  charging:[[1.01,.99,-2.32],[1,0,-.24]],"interior-front":[[0,1.71,.64],[0,1,.05]],"interior-rear":[[0,1.73,-.38],[0,1,-.06]]
+  charging:[[.97,1.06,-2.28],[1,0,-.24]],"interior-front":[[0,1.71,.64],[0,1,.05]],"interior-rear":[[0,1.73,-.38],[0,1,-.06]]
 };
 
-/* The compressed truck is a single material. Shade its glass and lower trim
-   using triangle positions on the normalized shell, not painted overlays. */
-function finishTruck(root, shell) {
-  root.updateMatrixWorld(true);
-  const body=shell.geometry.index?shell.geometry.toNonIndexed():shell.geometry.clone();
-  const pos=body.getAttribute("position"), coords=new Vector3();
-  const steel=new Color("#a5acb1"), glass=new Color("#243341"), trim=new Color("#333a43");
-  const lamp=new Color("#e6f4ff"), tail=new Color("#b51c2b"), c=new Color(), colors=new Float32Array(pos.count*3);
-  const ramp=(n,a,b)=>{const t=Math.max(0,Math.min(1,(n-a)/(b-a)));return t*t*(3-2*t);};
-  for(let i=0;i<pos.count;i++){
-    const {x,y,z}=coords.fromBufferAttribute(pos,i).applyMatrix4(shell.matrixWorld), ax=Math.abs(x);
-    const frontGlass=ramp(z,.38,.50)*(1-ramp(z,1.46,1.64))
-      *ramp(y,1.42-(z-.40)*.21,1.55-(z-.40)*.21)*(1-ramp(ax,.83,.99));
-    const sideGlass=ramp(ax,.72,.88)*ramp(y,1.26,1.43)*(1-ramp(y,1.62,1.75))
-      *ramp(z,-.89,-.69)*(1-ramp(z,.86,1.22));
-    const roofGlass=(1-ramp(ax,.64,.84))*ramp(y,1.64,1.75)*ramp(z,-.66,-.36)*(1-ramp(z,.56,.98));
-    const lower=1-ramp(y,.51,.69);
-    c.copy(steel).lerp(trim,lower*.93).lerp(glass,Math.max(frontGlass,sideGlass,roofGlass));
-    const strip=Math.max(0,1-Math.abs(y-1.14)/.041)*(1-ramp(ax,.76,.91));
-    c.lerp(lamp,strip*ramp(z,2.38,2.64)).lerp(tail,strip*(1-ramp(z,-2.75,-2.48)));
-    c.toArray(colors,i*3);
-  }
-  body.setAttribute("color",new Float32BufferAttribute(colors,3));
-  shell.geometry.dispose();shell.geometry=body;
-  const original=shell.material;
-  shell.material=original.clone();original.dispose();
-  Object.assign(shell.material,{vertexColors:true,metalness:.47,roughness:.48,envMapIntensity:.83});
-  shell.material.color.set("#ffffff");
-
-}
 function disposeTree(root) {
   const found = new Set();
   root.traverse(child=>{
@@ -123,6 +93,8 @@ function makeShadow() {
 function initVehicle(stage,vehicle) {
   const {id,file,length}=vehicle;
   const truck=id==="ct", sedan=id==="m3";
+  // All normalized vehicles point toward +Z; the truck gets a lower, slightly more frontal hero angle.
+  const home=truck?[.69,.24]:defaults;
   const anchors=truck?truckAdjust:sedan?model3Adjust:zones;
   const modelURL=new URL(`assets/${file}.glb`,document.baseURI).href;
   const abort=new AbortController();
@@ -136,7 +108,7 @@ function initVehicle(stage,vehicle) {
   });
   const scene = new Scene(), camera = new OrthographicCamera(-3,3,2,-2,.1,50);
   const focus = new Vector3(0,truck?.90:sedan?.74:.83,0), direction = new Vector3(), screen = new Vector3();
-  let renderer, model, frame=0, drag=null, [yaw,pitch]=defaults;
+  let renderer, model, frame=0, drag=null, [yaw,pitch]=home;
   const fail = () => {
     stage.classList.remove("is-loading");
     stage.classList.add("is-unavailable");
@@ -193,7 +165,7 @@ function initVehicle(stage,vehicle) {
   }
   const redraw=()=>{ if(!frame) frame=requestAnimationFrame(draw); };
   const rotate=(x,y)=>{yaw=(yaw+x)%(2*Math.PI); pitch=Math.max(.12,Math.min(1.17,pitch+y)); redraw();};
-  const reset=()=>{ [yaw,pitch]=defaults; redraw(); };
+  const reset=()=>{ [yaw,pitch]=home; redraw(); };
   stage.classList.add("is-loading");
   stage.setAttribute("aria-busy","true");
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -203,17 +175,7 @@ function initVehicle(stage,vehicle) {
   }).then(bytes=>loader.parseAsync(bytes,modelURL.replace(/[^/]*$/,""))).then(gltf=>{
     const raw=gltf.scene;
     if(removed){disposeTree(raw);return;}
-    let shell;
-    if(truck){
-      const extras=[];
-      raw.traverse(o=>{
-        if(!o.isMesh)return;
-        if(o.geometry.index?.count===144) extras.push(o);
-        else shell=o;
-      });
-      for(const extra of extras){extra.removeFromParent();extra.geometry.dispose();}
-      raw.rotation.y=Math.PI;
-    }
+    // The prepared Cybertruck asset already matches the +Z front and sits on the floor.
     if(sedan) raw.rotation.y=-Math.PI/2;
     const box=new Box3().setFromObject(raw,true);
     const center=box.getCenter(new Vector3());
@@ -222,18 +184,19 @@ function initVehicle(stage,vehicle) {
     const scale=length/size.z;
     model=new Group();
     const fitted=new Group();
-    const xscale=truck?2.032/size.x:scale;
+    const xscale=scale;
     fitted.scale.set(xscale,scale,scale);
     fitted.position.set(-center.x*xscale,-box.min.y*scale,-center.z*scale);
     fitted.add(raw); model.add(fitted);
-    if(shell) finishTruck(model,shell);
-    if(!truck){
+    {
       const seen=new Set();
       raw.traverse(child=>{
         if (!child.isMesh) return;
         for (const mat of [].concat(child.material)) {
           if (seen.has(mat)) continue;
-          seen.add(mat); styleMaterial(mat);
+          seen.add(mat);
+          if(!truck) styleMaterial(mat);
+          else if(/glass|windshield/i.test(mat.name)) mat.envMapIntensity=.31;
         }
       });
     }

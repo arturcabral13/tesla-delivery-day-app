@@ -26,3 +26,5 @@ The demo works in your phone’s browser. To run locally, serve the repository r
 ## Privacy
 
 Inspection progress, notes, and VIN are saved only in your browser's local storage. They are not sent anywhere by this app.
+
+Rebuild the Cybertruck asset from the retained source GLB with `node scripts/prepare-cybertruck.mjs assets/cybertruck.glb assets/cybertruck-studio-v3.glb` after installing the Three.js dependency.

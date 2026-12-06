@@ -1,0 +1,14 @@
+Tesla Cybertruck 2025 — mesh by Nieve5677
+https://sketchfab.com/3d-models/tesla-cybertruck-2025-0fe4980c8cbc441382bfb7d4cf9f092e
+Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
+
+Source conversion and initial mesh normalization by Tesla Studio:
+https://github.com/aditano/tesla-studio/tree/main/public/models/cybertruck-import
+
+Further changes here: normalized to the production silhouette, separated material
+regions (stainless steel, windows, cladding, wheels, lighting), removed coincident
+faces and stray export objects, added a production-style rear light strip and
+tonneau detail, and re-exported as a self-contained GLB.
+
+Reference: https://www.tesla.com/ownersmanual/cybertruck/en_us/GUID-E051122B-2E44-444A-9E48-4F180882D05D.html
+Unofficial artist representation, not Tesla CAD or an endorsed model.
