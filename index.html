@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#111827" />
     <title>Tesla Delivery Day Assistant</title>
-    <link rel="manifest" href="manifest.webmanifest?v=8" />
-    <link rel="stylesheet" href="styles.css?v=8" />
+    <link rel="manifest" href="manifest.webmanifest?v=10" />
+    <link rel="stylesheet" href="styles.css?v=10" />
   </head>
   <body>
     <a class="skip-link" href="#overview">Skip to checklist</a>
@@ -33,6 +33,16 @@
         <p>For new U.S. deliveries. Check your order for trim-specific equipment. Each vehicle has its own saved progress.</p>
         <p id="vehicleAnnouncement" class="sr-only" role="status"></p>
       </section>
+      <section class="inspection-mode field-card" aria-label="Checklist scope">
+        <div>
+          <h2>How much do you want to check?</h2>
+          <p id="modeDescription">Start with the essentials before you leave. Your progress carries over to the full inspection.</p>
+        </div>
+        <div class="inspection-mode-buttons" role="group" aria-label="Inspection mode">
+          <button type="button" data-mode="quick" aria-pressed="true" aria-controls="checklist">Quick Check <span id="quickCount"></span></button>
+          <button type="button" data-mode="full" aria-pressed="false" aria-controls="checklist">Full inspection <span id="fullCount"></span></button>
+        </div>
+      </section>
       <section class="dashboard" id="overview" aria-label="Inspection overview">
         <article class="progress-card">
           <div class="card-title-row">
@@ -41,12 +51,12 @@
           </div>
           <dl class="stats-grid">
             <div>
-              <dt>Overall Progress</dt>
+              <dt id="progressLabel">Quick Check progress</dt>
               <dd id="overallCount">0 / 0 Items</dd>
             </div>
             <div>
-              <dt>Estimated Time Remaining</dt>
-              <dd id="timeRemaining">0 min</dd>
+              <dt>Still to review</dt>
+              <dd id="remainingCount">0</dd>
             </div>
             <div>
               <dt>Critical Issues Found</dt>
@@ -61,7 +71,8 @@
             <div class="progress-fill" id="overallBar"></div>
           </div>
           <div class="quick-actions">
-            <button class="primary-action" id="expandAll" type="button">Expand All</button>
+            <button class="primary-action" id="nextCheck" type="button">Next unchecked item</button>
+            <button class="secondary-action" id="expandAll" type="button">Expand All</button>
             <button class="secondary-action" id="collapseAll" type="button">Collapse All</button>
             <button class="secondary-action" id="resetProgress" type="button">Reset</button>
           </div>
@@ -115,6 +126,11 @@
         <ul id="vehicleSources"></ul>
       </details>
 
+      <section class="quick-finished field-card" id="quickFinished" hidden aria-live="polite">
+        <h2>Quick Check complete</h2>
+        <p id="quickFinishedSummary"></p>
+        <button class="primary-action" id="continueFull" type="button">Open full inspection</button>
+      </section>
       <section class="completion-card" id="completionCard" hidden>
         <canvas id="confettiCanvas" aria-hidden="true"></canvas>
         <h2>Delivery Inspection Complete</h2>
@@ -133,8 +149,9 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script defer src="juniper.js?v=8"></script>
-    <script defer src="fleet.js?v=8"></script>
-    <script defer src="app.js?v=8"></script>
+    <script defer src="juniper.js?v=10"></script>
+    <script defer src="fleet.js?v=10"></script>
+    <script defer src="quick-check.js?v=10"></script>
+    <script defer src="app.js?v=10"></script>
   </body>
 </html>

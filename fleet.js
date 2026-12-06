@@ -99,6 +99,7 @@
           "Oscillating Vent":"Oscillating Vent (if equipped)","Seat Fold Buttons":"Seat Fold Buttons (if equipped)",
           "Parcel Shelf":"Parcel Shelf (if equipped)","J1772 Adapter":"J1772 Adapter (if included)",
           "J1772 Adapter Present":"J1772 Adapter Present (if included)","Subwoofer Test":"Subwoofer Test (if equipped)",
+          "Tesla Charger Test":"Tesla Charger Test (if a compatible charger is available)",
           "Supercharger Test Placeholder":"Verify fast charging (if a compatible charger is available)"
         };
         const groups=section.groups.map(group=>({...group,items:group.items.map(name=>updates[name]||name)}));

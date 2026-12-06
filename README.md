@@ -6,6 +6,7 @@ Mobile-first U.S. new-delivery assistant for the 2026 Model Y Juniper, current M
 
 - Three-way vehicle selector with a matched 3D model and inspection zones
 - Model-specific inspections with separate local progress, notes, VIN and reports for each vehicle
+- Quick Check with 19–20 prioritized items per vehicle and a full inspection one tap away; both views use the same saved item IDs
 - N/A for equipment that varies by trim, build or order
 - All inspection zones also work without WebGL
 - Progress tracking by section
@@ -19,7 +20,7 @@ Mobile-first U.S. new-delivery assistant for the 2026 Model Y Juniper, current M
 
 ## How To Use
 
-Open the app on your phone, complete each inspection item during delivery, add notes for anything important, and mark any serious problem as failed. Failed items automatically appear in the Critical Issues page.
+Open the app on your phone and choose your vehicle. Start in Quick Check for the essentials, or switch to Full inspection for every item. Add notes for anything important, and mark any serious problem as failed. Failed items automatically appear in the Critical Issues page.
 
 The demo works in your phone’s browser. To run locally, serve the repository root with a static file server. The WebGL model is built in \x60juniper.js\x60 and needs no external assets or libraries. Its exterior details are based on [Tesla’s Model Y refresh overview](https://www.tesla.com/learn/introducing-new-model-y); the mesh is original, not Tesla’s in-car model.
 

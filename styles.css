@@ -494,7 +494,7 @@ textarea {
   overflow: clip;
 }
 
-.accordion summary {
+.accordion > summary {
   min-height: 64px;
   display: flex;
   align-items: center;
@@ -505,7 +505,7 @@ textarea {
   list-style: none;
 }
 
-.accordion summary::-webkit-details-marker {
+.accordion > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -871,3 +871,36 @@ textarea {
 .na-button { border:1px solid var(--line); border-radius:8px; background:var(--surface-2); color:var(--muted); font:inherit; padding:5px 9px; }
 .na-button[aria-pressed="true"] { border-color:var(--blue); color:var(--text); }
 .status-na { color:var(--muted); }
+
+.inspection-mode {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px 20px;
+  margin-bottom:14px;
+}
+.inspection-mode h2 { margin:0; font-size:1.05rem; }
+.inspection-mode p, .quick-finished p { margin:4px 0 0; color:var(--muted); font-size:.875rem; }
+.inspection-mode-buttons { display:flex; flex-wrap:wrap; gap:6px; }
+.inspection-mode-buttons button {
+  display:flex; gap:7px; align-items:center; justify-content:center;
+  min-height:44px; border:1px solid var(--line); border-radius:9px; padding:7px 11px;
+  background:var(--surface-2); color:var(--text); font:inherit; font-size:.88rem; font-weight:750;
+}
+.inspection-mode-buttons button[aria-pressed="true"] { border-color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue); }
+.inspection-mode-buttons button span { color:var(--muted); font-variant-numeric:tabular-nums; }
+.checklist[data-mode="quick"] .subsection { margin:0; }
+.checklist[data-mode="quick"] .check-item { margin:5px 0; padding:6px 9px; }
+.checklist[data-mode="quick"] .item-top { min-height:44px; }
+.checklist[data-mode="quick"] .status-not { display:none; }
+.item-name { cursor:pointer; }
+.quick-item-tools summary { width:fit-content; cursor:pointer; padding:6px 4px; color:var(--muted); font-size:.825rem; }
+.quick-item-tools[open] { padding-bottom:5px; }
+.quick-finished { margin-top:12px; }
+.quick-finished button { margin-top:8px; }
+#nextCheck:disabled { opacity:.55; cursor:default; }
+@media (max-width:480px) {
+  .inspection-mode-buttons { width:100%; }
+  .inspection-mode-buttons button { flex:1; }
+}

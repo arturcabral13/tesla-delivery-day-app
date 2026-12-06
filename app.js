@@ -1,5 +1,5 @@
 const STORAGE_KEY = "tesla-model-y-juniper-delivery-v1";
-const MINUTES_PER_ITEM = 2;
+const MODE_KEY = "tesla-delivery-inspection-mode-v1";
 const ACTIVE_KEY = "tesla-delivery-active-vehicle-v1";
 const THEME_KEY = "tesla-delivery-theme-v1";
 const {spec:vehicles,buildSections} = window.deliveryFleet;
@@ -119,7 +119,16 @@ const originalZoneLinks = [
   { id: "charging", label: "Charging", target: "charging" }
 ];
 
-let sections=[], zoneLinks=[], itemMeta=[];
+let sections=[], zoneLinks=[], itemMeta=[], quickNames=new Map();
+let mode="quick";
+try { if(localStorage.getItem(MODE_KEY)==="full") mode="full"; } catch { /* default to Quick Check */ }
+const visibleItems=()=>mode==="quick"?itemMeta.filter(item=>quickNames.has(item.id)):itemMeta;
+const visibleSections=()=>{
+  const visibleIds=new Set(visibleItems().map(item=>item.sectionId));
+  return sections.filter(section=>visibleIds.has(section.id));
+};
+const isReviewed=item=>itemState(item.id).status!=="not";
+const isFlagged=item=>["attention","failed"].includes(itemState(item.id).status);
 let cleanupViewer;
 function selectVehicle(id) {
   activeId=id;
@@ -131,9 +140,9 @@ function selectVehicle(id) {
     id: `${section.id}-${slug(group.title)}-${i}`, name, sectionId:section.id,
     sectionTitle:section.title, groupTitle:group.title, nav:section.nav, zone:section.zone
   }))));
+  quickNames=window.deliveryQuickCheck(id,itemMeta);
   state=loadState();
   document.querySelector(`[name="deliveryVehicle"][value="${id}"]`).checked=true;
-  document.getElementById("vehicleAnnouncement").textContent=`${active.name} checklist, ${itemMeta.length} items.`;
   document.getElementById("activeVehicleTitle").textContent=`${active.name} Delivery`;
   const sources=document.getElementById("vehicleSources");
   sources.replaceChildren(...active.sources.map(([name,href])=>{
@@ -237,19 +246,19 @@ function allItemsComplete() {
   return completedItems().length === itemMeta.length;
 }
 
-function sectionItems(sectionId) {
-  return itemMeta.filter((item) => item.sectionId === sectionId);
-}
-
-function navItems(nav) {
-  return itemMeta.filter((item) => item.nav === nav);
-}
-
 function render() {
   document.documentElement.dataset.theme = state.theme;
   document.getElementById("vinInput").value = state.vin;
   document.getElementById("deliveryDateInput").value = state.deliveryDate;
   renderVehicle();
+  document.getElementById("quickCount").textContent=quickNames.size;
+  document.getElementById("fullCount").textContent=itemMeta.length;
+  document.getElementById("vehicleAnnouncement").textContent=`${active.name} ${mode==="quick"?"Quick Check":"full inspection"}, ${visibleItems().length} items.`;
+  document.getElementById("modeDescription").textContent=mode==="quick"
+    ?"Start with the essentials before you leave. Your progress carries over to the full inspection."
+    :"See every inspection item, including the ones already reviewed in Quick Check.";
+  document.querySelectorAll("button[data-mode]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.mode===mode)));
+  document.getElementById("progressLabel").textContent=mode==="quick"?"Quick Check progress":"Full inspection progress";
   renderNav();
   renderChecklist();
   renderStats();
@@ -296,18 +305,28 @@ function renderVehicle() {
 }
 
 function renderNav() {
-  const navNames = [...new Set(sections.map(section=>section.nav))];
+  const shownSections=visibleSections();
+  const navNames = [...new Set(shownSections.map(section=>section.nav))];
   const nav = document.getElementById("sectionNav");
   nav.innerHTML = navNames.map((name) => {
-    const target = name === "Overview" ? "overview" : sections.find((section) => section.nav === name)?.id;
+    const target = name === "Overview" ? "overview" : shownSections.find((section) => section.nav === name)?.id;
     return `<a class="nav-link" href="#${target}" data-nav="${name}">${name} <small>0%</small></a>`;
   }).join("");
 }
 
+function rowId(sectionId,groupTitle,index){return `${sectionId}-${slug(groupTitle)}-${index}`;}
+function renderGroup(section,group) {
+  const items=group.items.map((name,i)=>({id:rowId(section.id,group.title,i),name}))
+    .filter(item=>mode==="full"||quickNames.has(item.id));
+  if(!items.length) return "";
+  return `<div class="subsection">${mode==="full"?`<h3>${group.title}</h3>`:""}
+    ${items.map(({id,name})=>itemMarkup(id,name,mode==="quick"?quickNames.get(id):name)).join("")}</div>`;
+}
 function renderChecklist() {
   const checklist = document.getElementById("checklist");
-  checklist.innerHTML = sections.map((section, sectionIndex) => `
-    <details class="accordion" id="${section.id}" ${sectionIndex < 2 ? "open" : ""}>
+  checklist.dataset.mode=mode;
+  checklist.innerHTML = visibleSections().map((section, sectionIndex) => `
+    <details class="accordion" id="${section.id}" ${mode==="quick"||sectionIndex<2?"open":""}>
       <summary>
         <span class="summary-title">
           <strong>${section.title}</strong>
@@ -316,20 +335,12 @@ function renderChecklist() {
         <span class="section-count" data-section-count="${section.id}">0 of 0 complete</span>
       </summary>
       <div class="section-body">
-        <label class="section-notes">
+        ${mode==="full"?`<label class="section-notes">
           ${titleCase(section.title)} Notes
           <textarea data-section-note="${section.id}" placeholder="Add section notes"></textarea>
           <span class="note-time" data-section-note-time="${section.id}"></span>
-        </label>
-        ${section.groups.map((group) => `
-          <div class="subsection">
-            <h3>${group.title}</h3>
-            ${group.items.map((name, index) => {
-              const id = `${section.id}-${slug(group.title)}-${index}`;
-              return itemMarkup(id, name);
-            }).join("")}
-          </div>
-        `).join("")}
+        </label>`:""}
+        ${section.groups.map(group=>renderGroup(section,group)).join("")}
       </div>
     </details>
   `).join("");
@@ -346,25 +357,30 @@ function renderChecklist() {
   });
 }
 
-function itemMarkup(id, name) {
+function itemMarkup(id,name,displayName) {
+  const label=escapeHTML(displayName);
+  const optional=/\(if |\(when /i.test(name);
+  const actionLabel=optional?"Issue / N/A / notes":"Issue or notes";
+  const extra=`
+    <div class="item-actions">
+      <button class="status-button" data-status="${id}" type="button">Status</button>
+      <button class="issue-button" data-issue="${id}" type="button">Issue</button>
+      ${optional ? `<button class="na-button" data-na="${id}" aria-label="Mark ${label} not applicable" aria-pressed="false" type="button">N/A</button>` : ""}
+      <label class="photo-taken-control">
+        <input data-photo-taken="${id}" type="checkbox" />
+        <span>Photo taken</span>
+      </label>
+    </div>
+    <textarea class="item-notes" data-notes="${id}" placeholder="Notes" aria-label="Notes for ${label}"></textarea>
+    <span class="note-time" data-note-time="${id}"></span>`;
   return `
     <article class="check-item" data-item="${id}">
       <div class="item-top">
-        <input class="check-toggle" data-check="${id}" type="checkbox" aria-label="Mark ${name} as passed" />
-        <span class="item-name">${name}</span>
+        <input id="check-${id}" class="check-toggle" data-check="${id}" type="checkbox" aria-label="Mark ${label} as passed" />
+        <label class="item-name" for="check-${id}">${label}</label>
         <span class="status-chip" data-status-chip="${id}">Not Checked</span>
       </div>
-      <div class="item-actions">
-        <button class="status-button" data-status="${id}" type="button">Status</button>
-        <button class="issue-button" data-issue="${id}" type="button">Issue</button>
-        ${/\(if |\(when /i.test(name) ? `<button class="na-button" data-na="${id}" aria-label="Mark ${name} not applicable" aria-pressed="false" type="button">N/A</button>` : ""}
-        <label class="photo-taken-control">
-          <input data-photo-taken="${id}" type="checkbox" />
-          <span>Photo taken</span>
-        </label>
-      </div>
-      <textarea class="item-notes" data-notes="${id}" placeholder="Notes"></textarea>
-      <span class="note-time" data-note-time="${id}"></span>
+      ${mode==="quick"?`<details class="quick-item-tools"><summary aria-label="${actionLabel} for ${label}">${actionLabel}</summary>${extra}</details>`:extra}
     </article>
   `;
 }
@@ -390,23 +406,25 @@ function attachItemHandlers(node) {
 }
 
 function renderStats() {
-  const done = completedItems().length;
-  const total = itemMeta.length;
+  const shown=visibleItems();
+  const done=shown.filter(isReviewed).length;
+  const total=shown.length;
   const failed = failedItems();
   const sectionNotes = Object.values(state.sectionNotes).filter((note) => note.text.trim()).length;
   const noteCount = notedItems().length + sectionNotes;
   const percent = total ? Math.round((done / total) * 100) : 0;
-  const remaining = Math.max(0, total - done) * MINUTES_PER_ITEM;
+  const remaining = total-done;
 
   document.getElementById("overallCount").textContent = `${done} / ${total} Items`;
   document.getElementById("overallPercent").textContent = `${percent}%`;
   document.getElementById("overallBar").style.width = `${percent}%`;
-  document.getElementById("timeRemaining").textContent = `${remaining} min`;
+  document.getElementById("remainingCount").textContent=remaining;
+  document.getElementById("nextCheck").disabled=remaining===0;
   document.getElementById("criticalCount").textContent = failed.length;
   document.getElementById("notesCount").textContent = noteCount;
 
-  itemMeta.forEach((item) => renderItem(item.id));
-  sections.forEach((section) => renderSectionProgress(section));
+  shown.forEach((item) => renderItem(item.id));
+  visibleSections().forEach((section) => renderSectionProgress(section));
   renderNavProgress();
   renderZoneStates();
   renderCriticalList();
@@ -433,7 +451,7 @@ function renderItem(id) {
 }
 
 function renderSectionProgress(section) {
-  const items = sectionItems(section.id);
+  const items = visibleItems().filter(item=>item.sectionId===section.id);
   const done = items.filter((item) => itemState(item.id).status !== "not").length;
   const count = document.querySelector(`[data-section-count="${section.id}"]`);
   const noteTime = document.querySelector(`[data-section-note-time="${section.id}"]`);
@@ -447,7 +465,7 @@ function renderSectionProgress(section) {
 function renderNavProgress() {
   document.querySelectorAll("[data-nav]").forEach((link) => {
     const name = link.dataset.nav;
-    const items = name === "Overview" ? itemMeta : navItems(name);
+    const items=visibleItems().filter(item=>name==="Overview"||item.nav===name);
     const done = items.filter((item) => itemState(item.id).status !== "not").length;
     const percent = items.length ? Math.round((done / items.length) * 100) : 0;
     link.querySelector("small").textContent = `${percent}%`;
@@ -458,7 +476,7 @@ function renderZoneStates() {
   document.querySelectorAll("[data-zone]").forEach((button) => {
     const zone = button.dataset.zone;
     const relevant = sections.find((section) => section.id === button.dataset.target);
-    const items = relevant ? sectionItems(relevant.id) : [];
+    const items=relevant?visibleItems().filter(item=>item.sectionId===relevant.id):[];
     const stateName = getAggregateState(items);
     button.dataset.state = stateName;
     const label = zoneLinks.find(link => link.id === zone)?.label;
@@ -503,7 +521,13 @@ function renderCompletion() {
   const card = document.getElementById("completionCard");
   const done = completedItems().length;
   const issues = failedItems().length;
-  const complete = done === itemMeta.length;
+  const quick=visibleItems(), finished=document.getElementById("quickFinished");
+  finished.hidden=!(mode==="quick"&&quick.length>0&&quick.every(isReviewed));
+  if(!finished.hidden){
+    const flags=quick.filter(isFlagged).length;
+    document.getElementById("quickFinishedSummary").textContent=`${quick.length} priority checks reviewed.${flags?` ${flags} flagged for follow-up.`:""} Continue with the full inspection if you have time.`;
+  }
+  const complete = mode==="full"&&done === itemMeta.length;
   card.hidden = !complete;
   if (!complete) return;
   document.getElementById("completionSummary").textContent = `Total Items Checked: ${done} · Issues Found: ${issues}`;
@@ -615,13 +639,34 @@ document.getElementById("deliveryDateInput").addEventListener("change", (event) 
 });
 
 document.getElementById("expandAll").addEventListener("click", () => {
-  document.querySelectorAll("#checklist details").forEach((details) => details.open = true);
+  document.querySelectorAll("#checklist > details").forEach((details) => details.open = true);
 });
 
 document.getElementById("collapseAll").addEventListener("click", () => {
-  document.querySelectorAll("#checklist details").forEach((details) => details.open = false);
+  document.querySelectorAll("#checklist > details").forEach((details) => details.open = false);
 });
 
+function setInspectionMode(next){
+  if(next===mode)return;
+  mode=next;
+  try { localStorage.setItem(MODE_KEY,mode); } catch { /* keep it for this visit */ }
+  render();
+}
+document.querySelectorAll("button[data-mode]").forEach(button=>button.addEventListener("click",()=>setInspectionMode(button.dataset.mode)));
+document.getElementById("continueFull").addEventListener("click",()=>{
+  setInspectionMode("full");
+  const toggle=document.querySelector('button[data-mode="full"]');
+  toggle.focus();
+});
+document.getElementById("nextCheck").addEventListener("click",()=>{
+  const item=visibleItems().find(item=>!isReviewed(item));
+  if(!item)return;
+  const row=document.querySelector(`[data-item="${item.id}"]`);
+  if(!row)return;
+  row.closest(".accordion").open=true;
+  row.querySelector("input").focus({preventScroll:true});
+  row.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+});
 document.getElementById("resetProgress").addEventListener("click", () => {
   if (!confirm(`Reset the ${active.name} inspection on this device? Other vehicles are not affected.`)) return;
   state = { ...defaultState, theme: state.theme, deliveryDate: new Date().toISOString().slice(0, 10), startedAt: Date.now(), items: {}, sectionNotes: {} };
