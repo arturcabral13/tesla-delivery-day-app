@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, CanvasTexture, DirectionalLight, Group, HemisphereLight,
+  ACESFilmicToneMapping, Box3, CanvasTexture, Color, DirectionalLight, Float32BufferAttribute, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, OrthographicCamera, PlaneGeometry, PMREMGenerator, Scene,
   Vector3, WebGLRenderer
 } from "three";
@@ -19,7 +19,58 @@ const zones = {
   "interior-rear": [[0, 1.65, -.66], [0, 1, -.06]],
   charging: [[.93, 1.02, -1.76], [1, 0, -.22]]
 };
-const MODEL_URL = new URL("assets/modely-juniper.glb", document.baseURI).href;
+const model3Adjust={
+  front:[[0,.60,2.37],[0,.08,1]], frunk:[[0,.85,1.60],[0,1,.28]], rear:[[0,.62,-2.37],[0,.08,-1]],
+  trunk:[[0,1.01,-1.88],[0,.68,-.72]], driver:[[.92,.68,.04],[1,0,0]],passenger:[[-.92,.68,.04],[-1,0,0]],
+  charging:[[.89,.87,-1.74],[1,0,-.22]],"interior-front":[[0,1.37,.47],[0,1,.05]],"interior-rear":[[0,1.42,-.60],[0,1,-.06]]
+};
+const truckAdjust={
+  front:[[0,1.12,2.84],[0,.08,1]], frunk:[[0,1.28,1.98],[0,1,.35]], rear:[[0,.97,-2.82],[0,.10,-1]],
+  trunk:[[0,1.42,-2.05],[0,.68,-.72]], driver:[[1.01,.97,.15],[1,0,0]],passenger:[[-1.01,.97,.15],[-1,0,0]],
+  charging:[[1.01,.99,-2.32],[1,0,-.24]],"interior-front":[[0,1.71,.64],[0,1,.05]],"interior-rear":[[0,1.73,-.38],[0,1,-.06]]
+};
+
+/* The compressed truck is a single material. Shade its glass and lower trim
+   using triangle positions on the normalized shell, not painted overlays. */
+function finishTruck(root, shell) {
+  root.updateMatrixWorld(true);
+  const body=shell.geometry.index?shell.geometry.toNonIndexed():shell.geometry.clone();
+  const pos=body.getAttribute("position"), coords=new Vector3();
+  const steel=new Color("#a5acb1"), glass=new Color("#243341"), trim=new Color("#333a43");
+  const lamp=new Color("#e6f4ff"), tail=new Color("#b51c2b"), c=new Color(), colors=new Float32Array(pos.count*3);
+  const ramp=(n,a,b)=>{const t=Math.max(0,Math.min(1,(n-a)/(b-a)));return t*t*(3-2*t);};
+  for(let i=0;i<pos.count;i++){
+    const {x,y,z}=coords.fromBufferAttribute(pos,i).applyMatrix4(shell.matrixWorld), ax=Math.abs(x);
+    const frontGlass=ramp(z,.38,.50)*(1-ramp(z,1.46,1.64))
+      *ramp(y,1.42-(z-.40)*.21,1.55-(z-.40)*.21)*(1-ramp(ax,.83,.99));
+    const sideGlass=ramp(ax,.72,.88)*ramp(y,1.26,1.43)*(1-ramp(y,1.62,1.75))
+      *ramp(z,-.89,-.69)*(1-ramp(z,.86,1.22));
+    const roofGlass=(1-ramp(ax,.64,.84))*ramp(y,1.64,1.75)*ramp(z,-.66,-.36)*(1-ramp(z,.56,.98));
+    const lower=1-ramp(y,.51,.69);
+    c.copy(steel).lerp(trim,lower*.93).lerp(glass,Math.max(frontGlass,sideGlass,roofGlass));
+    const strip=Math.max(0,1-Math.abs(y-1.14)/.041)*(1-ramp(ax,.76,.91));
+    c.lerp(lamp,strip*ramp(z,2.38,2.64)).lerp(tail,strip*(1-ramp(z,-2.75,-2.48)));
+    c.toArray(colors,i*3);
+  }
+  body.setAttribute("color",new Float32BufferAttribute(colors,3));
+  shell.geometry.dispose();shell.geometry=body;
+  const original=shell.material;
+  shell.material=original.clone();original.dispose();
+  Object.assign(shell.material,{vertexColors:true,metalness:.47,roughness:.48,envMapIntensity:.83});
+  shell.material.color.set("#ffffff");
+
+}
+function disposeTree(root) {
+  const found = new Set();
+  root.traverse(child=>{
+    if(child.geometry) found.add(child.geometry);
+    for(const mat of [].concat(child.material||[])){
+      for(const v of Object.values(mat)) if(v?.isTexture) found.add(v);
+      found.add(mat);
+    }
+  });
+  for(const item of found) item.dispose();
+}
 
 function styleMaterial(m) {
   switch (m.name) {
@@ -69,16 +120,22 @@ function makeShadow() {
   return plane;
 }
 
-function initVehicle(stage) {
+function initVehicle(stage,vehicle) {
+  const {id,file,length}=vehicle;
+  const truck=id==="ct", sedan=id==="m3";
+  const anchors=truck?truckAdjust:sedan?model3Adjust:zones;
+  const modelURL=new URL(`assets/${file}.glb`,document.baseURI).href;
+  const abort=new AbortController();
+  let removed=false, environment;
   const canvas = stage.querySelector("canvas");
   const toolbar = stage.parentElement.querySelector(".viewer-toolbar");
   const pins = Array.from(stage.querySelectorAll("[data-pin]"));
   const projected = pins.map(pin => {
-    const [loc, normal] = zones[pin.dataset.pin];
+    const [loc, normal] = anchors[pin.dataset.pin];
     return {pin, point:new Vector3(...loc), normal:new Vector3(...normal).normalize()};
   });
   const scene = new Scene(), camera = new OrthographicCamera(-3,3,2,-2,.1,50);
-  const focus = new Vector3(0,.83,0), direction = new Vector3(), screen = new Vector3();
+  const focus = new Vector3(0,truck?.90:sedan?.74:.83,0), direction = new Vector3(), screen = new Vector3();
   let renderer, model, frame=0, drag=null, [yaw,pitch]=defaults;
   const fail = () => {
     stage.classList.remove("is-loading");
@@ -92,11 +149,12 @@ function initVehicle(stage) {
     renderer.toneMapping = ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
     const gen = new PMREMGenerator(renderer), room = new RoomEnvironment();
-    scene.environment = gen.fromScene(room,.06).texture;
+    environment = gen.fromScene(room,.06);
+    scene.environment = environment.texture;
     scene.environmentIntensity = .79;
     room.dispose(); gen.dispose();
   } catch {
-    renderer?.dispose(); fail(); return;
+    environment?.dispose(); renderer?.dispose(); renderer?.forceContextLoss(); fail(); return;
   }
   scene.add(new HemisphereLight(0xeaf3ff,0x676f80,1.60));
   for (const [color,power,position] of [
@@ -115,7 +173,7 @@ function initVehicle(stage) {
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w,h,false);
-    const span=Math.max(5.60,3.42*w/h), vspan=span*h/w;
+    const span=Math.max(length+0.82,(truck?3.68:3.42)*w/h), vspan=span*h/w;
     Object.assign(camera,{left:-span/2,right:span/2,top:vspan/2,bottom:-vspan/2});
     camera.updateProjectionMatrix();
     direction.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
@@ -138,17 +196,38 @@ function initVehicle(stage) {
   const reset=()=>{ [yaw,pitch]=defaults; redraw(); };
   stage.classList.add("is-loading");
   stage.setAttribute("aria-busy","true");
-  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(MODEL_URL, gltf => {
-    try {
-      const raw=gltf.scene;
-      const box=new Box3().setFromObject(raw,true);
-      const center=box.getCenter(new Vector3());
-      const size=box.getSize(new Vector3());
-      if(!Number.isFinite(size.z)||size.z<=0) throw new Error("Invalid Juniper model bounds");
-      const scale=4.79/size.z;
-      raw.position.set(-center.x,-box.min.y,-center.z);
-      model=new Group();
-      model.scale.setScalar(scale); model.add(raw);
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  fetch(modelURL,{signal:abort.signal}).then(response=>{
+    if(!response.ok) throw new Error("Vehicle asset unavailable");
+    return response.arrayBuffer();
+  }).then(bytes=>loader.parseAsync(bytes,modelURL.replace(/[^/]*$/,""))).then(gltf=>{
+    const raw=gltf.scene;
+    if(removed){disposeTree(raw);return;}
+    let shell;
+    if(truck){
+      const extras=[];
+      raw.traverse(o=>{
+        if(!o.isMesh)return;
+        if(o.geometry.index?.count===144) extras.push(o);
+        else shell=o;
+      });
+      for(const extra of extras){extra.removeFromParent();extra.geometry.dispose();}
+      raw.rotation.y=Math.PI;
+    }
+    if(sedan) raw.rotation.y=-Math.PI/2;
+    const box=new Box3().setFromObject(raw,true);
+    const center=box.getCenter(new Vector3());
+    const size=box.getSize(new Vector3());
+    if(!Number.isFinite(size.z)||size.z<=0) {disposeTree(raw);throw new Error("Invalid vehicle bounds");}
+    const scale=length/size.z;
+    model=new Group();
+    const fitted=new Group();
+    const xscale=truck?2.032/size.x:scale;
+    fitted.scale.set(xscale,scale,scale);
+    fitted.position.set(-center.x*xscale,-box.min.y*scale,-center.z*scale);
+    fitted.add(raw); model.add(fitted);
+    if(shell) finishTruck(model,shell);
+    if(!truck){
       const seen=new Set();
       raw.traverse(child=>{
         if (!child.isMesh) return;
@@ -157,10 +236,12 @@ function initVehicle(stage) {
           seen.add(mat); styleMaterial(mat);
         }
       });
-      scene.add(model); stage.classList.remove("is-loading");
-      stage.removeAttribute("aria-busy"); redraw();
-    } catch { stage.removeAttribute("aria-busy"); fail(); }
-  }, undefined, () => { stage.removeAttribute("aria-busy"); fail(); });
+    }
+    scene.add(model); stage.classList.remove("is-loading");
+    stage.removeAttribute("aria-busy"); redraw();
+  }).catch(()=>{
+    if(!removed){stage.removeAttribute("aria-busy");fail();}
+  });
 
   stage.addEventListener("pointerdown",e=>{
     if(!model || e.target!==canvas || !e.isPrimary || e.button!==0) return;
@@ -187,11 +268,15 @@ function initVehicle(stage) {
     if(view==="reset") reset();
     if(view==="top"){ pitch=1.17; redraw(); }
   });
-  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();fail();});
+  canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();if(!removed)fail();});
   canvas.addEventListener("webglcontextrestored",()=>{
     if(model){stage.classList.remove("is-unavailable");redraw();}
   });
   const observe=new ResizeObserver(redraw); observe.observe(canvas);
+  return ()=>{
+    removed=true; abort.abort(); observe.disconnect(); cancelAnimationFrame(frame);
+    disposeTree(scene); environment?.dispose(); renderer.dispose(); renderer.forceContextLoss();
+  };
 }
 
 window.initJuniperInspection=initVehicle;

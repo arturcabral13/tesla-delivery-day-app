@@ -1,6 +1,6 @@
-const CACHE_NAME = "tesla-delivery-assistant-v4";
-const ASSETS = ["./", "./index.html", "./styles.css?v=4", "./app.js?v=4",
-  "./juniper.js?v=4", "./manifest.webmanifest?v=4"];
+const CACHE_NAME = "tesla-delivery-assistant-v5";
+const ASSETS = ["./", "./index.html", "./styles.css?v=5", "./app.js?v=5",
+  "./juniper.js?v=5", "./fleet.js?v=5", "./manifest.webmanifest?v=5"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
@@ -20,7 +20,7 @@ self.addEventListener("fetch", event => {
     event.respondWith(fetch(request).catch(() => caches.match("./index.html")));
     return;
   }
-  if (new URL(request.url).pathname.endsWith("/assets/modely-juniper.glb")) {
+  if (/\/assets\/[^/]+\.glb$/.test(new URL(request.url).pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match(request);

@@ -1,5 +1,5 @@
 {
-  "name": "Tesla Model Y Juniper Delivery Assistant",
+  "name": "Tesla Delivery Day Assistant",
   "short_name": "Delivery Assistant",
   "start_url": "./index.html",
   "display": "standalone",

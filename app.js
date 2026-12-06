@@ -1,7 +1,10 @@
 const STORAGE_KEY = "tesla-model-y-juniper-delivery-v1";
 const MINUTES_PER_ITEM = 2;
+const ACTIVE_KEY = "tesla-delivery-active-vehicle-v1";
+const THEME_KEY = "tesla-delivery-theme-v1";
+const {spec:vehicles,buildSections} = window.deliveryFleet;
 
-const sections = [
+const legacySections = [
   {
     id: "bring",
     nav: "Overview",
@@ -104,7 +107,7 @@ const sections = [
   }
 ];
 
-const zoneLinks = [
+const originalZoneLinks = [
   { id: "front", label: "Front", target: "exterior-front" },
   { id: "driver", label: "Driver Side", target: "exterior-sides" },
   { id: "passenger", label: "Passenger Side", target: "exterior-sides" },
@@ -116,22 +119,31 @@ const zoneLinks = [
   { id: "charging", label: "Charging", target: "charging" }
 ];
 
-const itemMeta = [];
-sections.forEach((section) => {
-  section.groups.forEach((group) => {
-    group.items.forEach((name, index) => {
-      itemMeta.push({
-        id: `${section.id}-${slug(group.title)}-${index}`,
-        name,
-        sectionId: section.id,
-        sectionTitle: section.title,
-        groupTitle: group.title,
-        nav: section.nav,
-        zone: section.zone
-      });
-    });
-  });
-});
+let sections=[], zoneLinks=[], itemMeta=[];
+let cleanupViewer;
+function selectVehicle(id) {
+  activeId=id;
+  try { localStorage.setItem(ACTIVE_KEY,id); } catch { /* private browsing */ }
+  active=vehicles[id];
+  sections=buildSections(legacySections,id);
+  zoneLinks=originalZoneLinks.map(z=>id==="ct" && z.id==="trunk"?{...z,label:"Bed & Tailgate"}:z);
+  itemMeta=sections.flatMap(section=>section.groups.flatMap(group=>group.items.map((name,i)=>({
+    id: `${section.id}-${slug(group.title)}-${i}`, name, sectionId:section.id,
+    sectionTitle:section.title, groupTitle:group.title, nav:section.nav, zone:section.zone
+  }))));
+  state=loadState();
+  document.querySelector(`[name="deliveryVehicle"][value="${id}"]`).checked=true;
+  document.getElementById("vehicleAnnouncement").textContent=`${active.name} checklist, ${itemMeta.length} items.`;
+  document.getElementById("activeVehicleTitle").textContent=`${active.name} Delivery`;
+  const sources=document.getElementById("vehicleSources");
+  sources.replaceChildren(...active.sources.map(([name,href])=>{
+    const li=document.createElement("li"),link=document.createElement("a");
+    link.href=href;link.textContent=name;link.target="_blank";link.rel="noopener";li.append(link);return li;
+  }));
+  cleanupViewer?.();
+  document.getElementById("vehicleZones").replaceChildren();
+  render();
+}
 
 const defaultState = {
   theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
@@ -143,24 +155,35 @@ const defaultState = {
   sectionNotes: {}
 };
 
-let state = loadState();
+let state,activeId,active;
+const inMemory = new Map();
+let initialVehicle = "y";
+try {
+  const stored=localStorage.getItem(ACTIVE_KEY);
+  if (Object.hasOwn(vehicles,stored)) initialVehicle=stored;
+} catch { /* use the default */ }
 let toastTimer;
 
 function slug(text) {
   return text.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+function activeStorageKey(){return activeId==="y"?STORAGE_KEY:`tesla-delivery-${activeId}-v1`;}
 function loadState() {
+  let saved=inMemory.get(activeId),theme;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return { ...defaultState, ...saved, items: saved?.items || {}, sectionNotes: saved?.sectionNotes || {} };
-  } catch {
-    return { ...defaultState };
-  }
+    saved=JSON.parse(localStorage.getItem(activeStorageKey()))||saved;
+    theme=localStorage.getItem(THEME_KEY)||JSON.parse(localStorage.getItem(STORAGE_KEY))?.theme;
+  } catch { /* use the in-memory state */ }
+  return { ...defaultState, startedAt:Date.now(), ...saved, theme:theme||saved?.theme||defaultState.theme,
+    items:saved?.items||{}, sectionNotes:saved?.sectionNotes||{} };
 }
-
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  inMemory.set(activeId,state);
+  try {
+    localStorage.setItem(activeStorageKey(),JSON.stringify(state));
+    localStorage.setItem(THEME_KEY,state.theme);
+  } catch { /* still usable for this visit */ }
 }
 
 function itemState(id) {
@@ -181,12 +204,16 @@ function setItemState(id, patch) {
   renderStats();
 }
 
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+}
 function statusLabel(status) {
   return {
     not: "Not Checked",
     pass: "Pass",
     attention: "Needs Attention",
-    failed: "Failed"
+    failed: "Failed",
+    na: "Not applicable"
   }[status];
 }
 
@@ -237,9 +264,9 @@ function renderVehicle() {
     <span class="${pin ? "pin-label" : ""}">${zone.label}</span></button>`;
   wrap.innerHTML = `
     <div class="vehicle-stage">
-      <p class="viewer-loading" role="status">Loading the Model Y…</p>
-      <canvas tabindex="0" role="img" aria-label="2026 Tesla Model Y Juniper. Use arrow keys to rotate." aria-describedby="vehicleHelp"></canvas>
-      <div class="vehicle-badge" aria-hidden="true"><b>MODEL Y</b><span>2026 · JUNIPER</span></div>
+      <p class="viewer-loading" role="status">Loading ${active.name}…</p>
+      <canvas tabindex="0" role="img" aria-label="${active.name}. Use arrow keys to rotate." aria-describedby="vehicleHelp"></canvas>
+      <div class="vehicle-badge" aria-hidden="true"><b>${active.name.toUpperCase()}</b><span>${active.caption}</span></div>
       ${zoneLinks.map(zone => button(zone, true)).join("")}
       <p class="viewer-fallback">The 3D viewer is unavailable. Choose an area below.</p>
     </div>
@@ -251,7 +278,7 @@ function renderVehicle() {
     </div>
     <p class="viewer-help" id="vehicleHelp">Drag to rotate · Tap a marker</p>
     <div class="inspection-zones" aria-label="All inspection areas">${zoneLinks.map(zone => button(zone)).join("")}</div>
-    <p class="model-credit"><a href="assets/modely-juniper.LICENSE.txt">3D model credits</a></p>
+    <p class="model-credit"><a href="assets/${active.file}.LICENSE.txt">3D model credits</a></p>
   `;
   wrap.querySelectorAll("[data-zone]").forEach(button => {
     button.addEventListener("click", () => {
@@ -264,12 +291,12 @@ function renderVehicle() {
     });
   });
   const stage = wrap.querySelector(".vehicle-stage");
-  if (window.initJuniperInspection) window.initJuniperInspection(stage);
+  if (window.initJuniperInspection) cleanupViewer = window.initJuniperInspection(stage,{...active,id:activeId});
   else stage.classList.add("is-unavailable");
 }
 
 function renderNav() {
-  const navNames = ["Overview", "Documents", "Exterior", "Interior", "Trunk & Frunk", "Charging", "Final Review"];
+  const navNames = [...new Set(sections.map(section=>section.nav))];
   const nav = document.getElementById("sectionNav");
   nav.innerHTML = navNames.map((name) => {
     const target = name === "Overview" ? "overview" : sections.find((section) => section.nav === name)?.id;
@@ -330,6 +357,7 @@ function itemMarkup(id, name) {
       <div class="item-actions">
         <button class="status-button" data-status="${id}" type="button">Status</button>
         <button class="issue-button" data-issue="${id}" type="button">Issue</button>
+        ${/\(if |\(when /i.test(name) ? `<button class="na-button" data-na="${id}" aria-label="Mark ${name} not applicable" aria-pressed="false" type="button">N/A</button>` : ""}
         <label class="photo-taken-control">
           <input data-photo-taken="${id}" type="checkbox" />
           <span>Photo taken</span>
@@ -346,12 +374,14 @@ function attachItemHandlers(node) {
   const checkbox = node.querySelector(`[data-check="${id}"]`);
   const statusButton = node.querySelector(`[data-status="${id}"]`);
   const issueButton = node.querySelector(`[data-issue="${id}"]`);
+  const na = node.querySelector(`[data-na="${id}"]`);
   const photoTaken = node.querySelector(`[data-photo-taken="${id}"]`);
   const notes = node.querySelector(`[data-notes="${id}"]`);
 
   checkbox.addEventListener("change", () => setItemState(id, { status: checkbox.checked ? "pass" : "not" }));
   statusButton.addEventListener("click", () => setItemState(id, { status: nextStatus(itemState(id).status) }));
   issueButton.addEventListener("click", () => setItemState(id, { status: itemState(id).status === "failed" ? "attention" : "failed" }));
+  na?.addEventListener("click", () => setItemState(id,{status:itemState(id).status==="na"?"not":"na"}));
   photoTaken.addEventListener("change", () => {
     setItemState(id, { photoTaken: photoTaken.checked });
     showToast(photoTaken.checked ? "Photo marked as taken" : "Photo mark removed");
@@ -396,6 +426,7 @@ function renderItem(id) {
   chip.textContent = statusLabel(current.status);
   chip.className = `status-chip status-${current.status}`;
   issue.classList.toggle("active", current.status === "failed");
+  document.querySelector(`[data-na="${id}"]`)?.setAttribute("aria-pressed",String(current.status==="na"));
   photoTaken.checked = current.photoTaken;
   if (document.activeElement !== notes) notes.value = current.notes || "";
   noteTime.textContent = current.updatedAt ? `Updated ${formatTime(current.updatedAt)}` : "";
@@ -462,7 +493,7 @@ function renderCriticalList() {
           <span>Priority: Critical</span>
           <span>Photo taken: ${current.photoTaken ? "Yes" : "No"}</span>
         </div>
-        <p>${current.notes.trim() || "No notes added."}</p>
+        <p>${escapeHTML(current.notes.trim()) || "No notes added."}</p>
       </article>
     `;
   }).join("");
@@ -522,18 +553,19 @@ function generateReport(issuesOnly = false) {
 
   const rows = (items) => items.map((item) => {
     const current = itemState(item.id);
-    return `<tr><td>${item.name}</td><td>${item.sectionTitle}</td><td>${statusLabel(current.status)}</td><td>${current.photoTaken ? "Yes" : "No"}</td><td>${current.notes || ""}</td></tr>`;
+    return `<tr><td>${item.name}</td><td>${item.sectionTitle}</td><td>${statusLabel(current.status)}</td><td>${current.photoTaken ? "Yes" : "No"}</td><td>${escapeHTML(current.notes || "")}</td></tr>`;
   }).join("");
 
   document.getElementById("reportContent").innerHTML = `
     <h1>${issuesOnly ? "Critical Issues Summary" : "Delivery Report"}</h1>
-    <p><strong>Vehicle:</strong> Tesla Model Y Juniper</p>
-    <p><strong>VIN:</strong> ${state.vin || "Not entered"}</p>
-    <p><strong>Delivery Date:</strong> ${state.deliveryDate || "Not entered"}</p>
+    <p><strong>Vehicle:</strong> Tesla ${active.name} ${active.generation}</p>
+    <p><strong>VIN:</strong> ${escapeHTML(state.vin || "Not entered")}</p>
+    <p><strong>Delivery Date:</strong> ${escapeHTML(state.deliveryDate || "Not entered")}</p>
     <p><strong>Progress:</strong> ${done.length} / ${itemMeta.length} items complete</p>
     <p><strong>Passed Items:</strong> ${passed.length}</p>
     <p><strong>Needs Attention:</strong> ${attention.length}</p>
     <p><strong>Failed Items:</strong> ${failed.length}</p>
+    <p><strong>Not Applicable:</strong> ${itemMeta.filter(item=>itemState(item.id).status==="na").length}</p>
     <p><strong>Completion Time:</strong> ${elapsedMinutes()} min</p>
     <h2>${issuesOnly ? "Critical Issues" : "Failed Items"}</h2>
     ${failed.length ? `<table><thead><tr><th>Issue Name</th><th>Location</th><th>Status</th><th>Photo Taken</th><th>Notes</th></tr></thead><tbody>${rows(failed)}</tbody></table>` : "<p>No failed items recorded.</p>"}
@@ -543,7 +575,7 @@ function generateReport(issuesOnly = false) {
       <h2>Photo Tracking</h2>
       <p>${itemMeta.filter((item) => itemState(item.id).photoTaken).length} items marked with photo taken.</p>
       <h2>Notes</h2>
-      ${notes.length ? notes.map((note) => `<h3>${note.location}</h3><p>${note.text}</p>`).join("") : "<p>No notes added.</p>"}
+      ${notes.length ? notes.map((note) => `<h3>${note.location}</h3><p>${escapeHTML(note.text)}</p>`).join("") : "<p>No notes added.</p>"}
     `}
   `;
 
@@ -583,15 +615,15 @@ document.getElementById("deliveryDateInput").addEventListener("change", (event) 
 });
 
 document.getElementById("expandAll").addEventListener("click", () => {
-  document.querySelectorAll("details").forEach((details) => details.open = true);
+  document.querySelectorAll("#checklist details").forEach((details) => details.open = true);
 });
 
 document.getElementById("collapseAll").addEventListener("click", () => {
-  document.querySelectorAll("details").forEach((details) => details.open = false);
+  document.querySelectorAll("#checklist details").forEach((details) => details.open = false);
 });
 
 document.getElementById("resetProgress").addEventListener("click", () => {
-  if (!confirm("Reset all inspection progress on this device?")) return;
+  if (!confirm(`Reset the ${active.name} inspection on this device? Other vehicles are not affected.`)) return;
   state = { ...defaultState, theme: state.theme, deliveryDate: new Date().toISOString().slice(0, 10), startedAt: Date.now(), items: {}, sectionNotes: {} };
   saveState();
   render();
@@ -607,4 +639,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 }
 
-render();
+document.querySelectorAll('[name="deliveryVehicle"]').forEach(input=>{
+  input.addEventListener("change",()=>{if(input.checked && activeId!==input.value) selectVehicle(input.value);});
+});
+selectVehicle(initialVehicle);

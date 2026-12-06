@@ -1,10 +1,13 @@
-# Tesla Model Y Juniper Delivery Assistant
+# Tesla Delivery Day Assistant
 
-Mobile-first delivery inspection checklist for the 2026 Tesla Model Y Juniper.\n\n[Try the live demo](https://tesla-delivery-checklist.poeticbiscuit32.chatgpt.site/)
+Mobile-first U.S. new-delivery assistant for the 2026 Model Y Juniper, current Model 3 Highland, and production Cybertruck.\n\n[Try the live demo](https://tesla-delivery-checklist.poeticbiscuit32.chatgpt.site/)
 
 ## Features
 
-- Detailed 3D Model Y with drag-to-rotate controls and tappable inspection markers\n- All inspection zones are also available as regular buttons when WebGL is unavailable\n- Interactive 171-item delivery-day checklist
+- Three-way vehicle selector with a matched 3D model and inspection zones
+- Model-specific inspections with separate local progress, notes, VIN and reports for each vehicle
+- N/A for equipment that varies by trim, build or order
+- All inspection zones also work without WebGL
 - Progress tracking by section
 - Critical issue logging
 - Notes for checklist items and sections
