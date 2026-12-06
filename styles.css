@@ -249,70 +249,135 @@ main {
   font-size: 1.2rem;
 }
 
-.vehicle-wrap {
-  min-height: 245px;
-}
-
-.vehicle-map {
+/* The vehicle is a local WebGL mesh. Buttons stay in HTML for touch and keyboard use. */
+.vehicle-stage {
   position: relative;
-  width: min(270px, 100%);
-  aspect-ratio: 0.58;
-  margin: 0 auto;
+  isolation: isolate;
+  height: clamp(230px, 34vw, 360px);
+  overflow: hidden;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 48% 36%, #35475e 0%, #1d293a 52%, #111926 100%);
+  color: #f1f5f9;
 }
 
-.car-body {
+.vehicle-stage canvas {
   position: absolute;
-  inset: 5% 16%;
-  border: 2px solid color-mix(in srgb, var(--muted) 55%, transparent);
-  border-radius: 44% 44% 28% 28% / 16% 16% 10% 10%;
-  background:
-    radial-gradient(ellipse at 50% 20%, rgba(255, 255, 255, 0.75), transparent 18%),
-    linear-gradient(180deg, var(--surface-2), var(--surface));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
 }
 
-.car-cabin {
+.vehicle-stage canvas:focus-visible { outline-offset: -4px; }
+.vehicle-stage.is-dragging canvas { cursor: grabbing; }
+.vehicle-shadow {
   position: absolute;
-  inset: 28% 26% 32%;
-  border: 1px solid var(--line);
-  border-radius: 42% 42% 24% 24% / 18% 18% 12% 12%;
-  background: linear-gradient(180deg, rgba(37, 99, 235, 0.18), rgba(20, 26, 34, 0.1));
+  pointer-events: none;
+  left: 12%;
+  right: 12%;
+  top: 52%;
+  bottom: 10%;
+  background: radial-gradient(ellipse, #070d19b5, transparent 71%);
 }
-
-.zone {
+.vehicle-badge {
   position: absolute;
+  left: 14px;
+  top: 13px;
+  display: grid;
+  gap: 3px;
+  pointer-events: none;
+}
+.vehicle-badge b { letter-spacing: .17em; font-size: .72rem; }
+.vehicle-badge span { letter-spacing: .08em; color: #b4c3d8; font-size: .68rem; }
+.viewer-toolbar {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 42px;
-  padding: 4px;
-  border: 2px solid color-mix(in srgb, currentColor 60%, transparent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, currentColor 18%, transparent);
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.viewer-toolbar button, .zone-chip {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  min-height: 44px;
+  padding: 5px 10px;
+  font-size: .875rem;
+  font-weight: 700;
+}
+.viewer-toolbar button[data-view="left"], .viewer-toolbar button[data-view="right"] {
+  min-width: 44px;
+  font-size: 1.2rem;
+}
+.viewer-help {
   color: var(--muted);
-  font-size: 0.69rem;
-  font-weight: 900;
-  text-align: center;
-  transition: transform 160ms ease, background 160ms ease;
+  margin: 8px 0 10px;
+  font-size: .875rem;
 }
-
-.zone:active {
-  transform: scale(0.97);
+.inspection-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-
-.zone[data-state="not-started"] { color: #7b8491; }
-.zone[data-state="in-progress"] { color: var(--blue); }
-.zone[data-state="complete"] { color: var(--green); }
-.zone[data-state="issue"] { color: var(--red); }
-
-.zone-front { inset: 3% 29% auto; height: 13%; }
-.zone-frunk { inset: 16% 30% auto; height: 12%; }
-.zone-driver { inset: 29% auto 28% 0; width: 30%; }
-.zone-passenger { inset: 29% 0 28% auto; width: 30%; }
-.zone-interior-front { inset: 33% 32% auto; height: 12%; }
-.zone-interior-rear { inset: 48% 32% auto; height: 12%; }
-.zone-rear { inset: auto 29% 3%; height: 13%; }
-.zone-trunk { inset: auto 30% 17%; height: 11%; }
-.zone-charging { inset: 62% 2% auto auto; width: 28%; height: 10%; }
+.zone {
+  --zone-color: #8996a8;
+}
+.zone[data-state="in-progress"] { --zone-color: #478cff; }
+.zone[data-state="complete"] { --zone-color: #29ae6c; }
+.zone[data-state="issue"] { --zone-color: #ff5a62; }
+.zone-chip { display: inline-flex; align-items: center; gap: 7px; text-align: left; }
+.zone-chip.is-selected { border-color: var(--blue); }
+.zone-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--zone-color);
+  flex: 0 0 8px;
+}
+.vehicle-pin {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+}
+.vehicle-pin[hidden] { display: none; }
+.vehicle-pin:hover, .vehicle-pin:focus-visible { z-index: 2; }
+.pin-ring {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #fff;
+  background: var(--zone-color);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #14213288, 0 2px 8px #0009;
+}
+.vehicle-pin.is-selected .pin-ring { box-shadow: 0 0 0 4px #4b98ff, 0 2px 8px #0009; }
+.pin-label {
+  display: none;
+  position: absolute;
+  bottom: calc(100% - 6px);
+  white-space: nowrap;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #111927;
+  font-size: .875rem;
+  pointer-events: none;
+}
+.vehicle-pin:hover .pin-label, .vehicle-pin:focus-visible .pin-label { display: block; }
+.viewer-fallback { display: none; }
+.vehicle-stage.is-unavailable { height: auto; min-height: 90px; display: grid; place-items: center; }
+.vehicle-stage.is-unavailable .viewer-fallback { display: block; padding: 16px; margin: 0; }
+.vehicle-stage.is-unavailable :is(canvas, .vehicle-badge) { display: none; }
+.vehicle-stage.is-unavailable ~ :is(.viewer-toolbar, .viewer-help) { display: none; }
 
 .legend {
   display: flex;

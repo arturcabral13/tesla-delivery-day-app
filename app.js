@@ -105,15 +105,15 @@ const sections = [
 ];
 
 const zoneLinks = [
-  { id: "front", label: "Front", target: "exterior-front", className: "zone-front" },
-  { id: "driver", label: "Driver Side", target: "exterior-sides", className: "zone-driver" },
-  { id: "passenger", label: "Passenger Side", target: "exterior-sides", className: "zone-passenger" },
-  { id: "rear", label: "Rear", target: "exterior-rear", className: "zone-rear" },
-  { id: "interior-front", label: "Interior Front", target: "interior-front", className: "zone-interior-front" },
-  { id: "interior-rear", label: "Interior Rear", target: "interior-doors-seats", className: "zone-interior-rear" },
-  { id: "frunk", label: "Frunk", target: "exterior-front", className: "zone-frunk" },
-  { id: "trunk", label: "Trunk", target: "trunk-frunk", className: "zone-trunk" },
-  { id: "charging", label: "Charging", target: "charging", className: "zone-charging" }
+  { id: "front", label: "Front", target: "exterior-front" },
+  { id: "driver", label: "Driver Side", target: "exterior-sides" },
+  { id: "passenger", label: "Passenger Side", target: "exterior-sides" },
+  { id: "rear", label: "Rear", target: "exterior-rear" },
+  { id: "interior-front", label: "Interior Front", target: "interior-front" },
+  { id: "interior-rear", label: "Interior Rear", target: "interior-doors-seats" },
+  { id: "frunk", label: "Frunk", target: "exterior-front" },
+  { id: "trunk", label: "Trunk", target: "trunk-frunk" },
+  { id: "charging", label: "Charging", target: "charging" }
 ];
 
 const itemMeta = [];
@@ -230,16 +230,41 @@ function render() {
 
 function renderVehicle() {
   const wrap = document.getElementById("vehicleZones");
+  if (wrap.childElementCount) return;
+  const button = (zone, pin = false) => `<button class="zone ${pin ? "vehicle-pin" : "zone-chip"}"
+    data-zone="${zone.id}" data-target="${zone.target}" ${pin ? `data-pin="${zone.id}" hidden` : ""} type="button">
+    ${pin ? '<span class="pin-ring" aria-hidden="true"></span>' : '<span class="zone-dot" aria-hidden="true"></span>'}
+    <span class="${pin ? "pin-label" : ""}">${zone.label}</span></button>`;
   wrap.innerHTML = `
-    <div class="vehicle-map">
-      <div class="car-body"></div>
-      <div class="car-cabin"></div>
-      ${zoneLinks.map((zone) => `<button class="zone ${zone.className}" data-zone="${zone.id}" data-target="${zone.target}" type="button">${zone.label}</button>`).join("")}
+    <div class="vehicle-stage">
+      <div class="vehicle-shadow" aria-hidden="true"></div>
+      <canvas tabindex="0" role="img" aria-label="3D 2026 Tesla Model Y Juniper" aria-describedby="vehicleHelp"></canvas>
+      <div class="vehicle-badge" aria-hidden="true"><b>MODEL Y</b><span>2026 · JUNIPER</span></div>
+      ${zoneLinks.map(zone => button(zone, true)).join("")}
+      <p class="viewer-fallback">The 3D viewer is unavailable. Choose an area below.</p>
     </div>
+    <div class="viewer-toolbar" aria-label="Vehicle view controls">
+      <button type="button" data-view="left" aria-label="Rotate left" title="Rotate left">↶</button>
+      <button type="button" data-view="right" aria-label="Rotate right" title="Rotate right">↷</button>
+      <button type="button" data-view="top">Top view</button>
+      <button type="button" data-view="reset">Reset view</button>
+    </div>
+    <p class="viewer-help" id="vehicleHelp">Drag or use the arrow keys to rotate. Tap a marker or choose an area below.</p>
+    <div class="inspection-zones" aria-label="All inspection areas">${zoneLinks.map(zone => button(zone)).join("")}</div>
   `;
-  wrap.querySelectorAll(".zone").forEach((button) => {
-    button.addEventListener("click", () => openSection(button.dataset.target));
+  wrap.querySelectorAll("[data-zone]").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.zone;
+      wrap.querySelectorAll("[data-zone]").forEach(node => {
+        node.classList.toggle("is-selected", node.dataset.zone === id);
+      });
+      openSection(button.dataset.target);
+      document.getElementById(button.dataset.target)?.querySelector("summary")?.focus({preventScroll: true});
+    });
   });
+  const stage = wrap.querySelector(".vehicle-stage");
+  if (window.initJuniperInspection) window.initJuniperInspection(stage);
+  else stage.classList.add("is-unavailable");
 }
 
 function renderNav() {
@@ -400,12 +425,13 @@ function renderNavProgress() {
 function renderZoneStates() {
   document.querySelectorAll("[data-zone]").forEach((button) => {
     const zone = button.dataset.zone;
-    const relevant = zone === "driver" || zone === "passenger"
-      ? sections.find((section) => section.id === "exterior-sides")
-      : sections.find((section) => section.zone === zone || section.id === button.dataset.target);
+    const relevant = sections.find((section) => section.id === button.dataset.target);
     const items = relevant ? sectionItems(relevant.id) : [];
     const stateName = getAggregateState(items);
     button.dataset.state = stateName;
+    const label = zoneLinks.find(link => link.id === zone)?.label;
+    const status = { "not-started": "Not started", "in-progress": "In progress", complete: "Complete", issue: "Issue found" };
+    if (label) button.setAttribute("aria-label", `${label}, ${status[stateName]}`);
   });
 }
 
@@ -456,7 +482,7 @@ function renderCompletion() {
 function openSection(sectionId) {
   const section = document.getElementById(sectionId);
   if (section?.tagName === "DETAILS") section.open = true;
-  section?.scrollIntoView({ block: "start", behavior: "smooth" });
+  section?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
 
 function formatTime(dateString) {
